@@ -1,0 +1,95 @@
+"""The customer side: a WhatsApp-style web chat, the try-it demo and the browser voice call.
+A conversation's random UUID is the customer's access link, like the link in a real message."""
+from django.contrib import messages
+from django.http import Http404, JsonResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils.timezone import localtime
+from django.views.decorators.http import require_GET, require_POST
+
+from ..models import LANGUAGES, REASONS, Conversation
+from ..services import ingest, orchestrator, worker
+from ..tms import TmsClient, TmsError, TmsUnavailable
+
+VOICE = {"en": "en-IN", "hinglish": "hi-IN", "hi": "hi-IN", "ta": "ta-IN"}
+
+
+@require_GET
+def home(request):
+    return render(request, "rescue/home.html", {"reasons": REASONS, "languages": LANGUAGES})
+
+
+@require_POST
+def demo_start(request):
+    """Create a fresh NDR in our sandbox tenant and open its chat."""
+    reason, language = request.POST.get("reason"), request.POST.get("language")
+    if reason not in dict(REASONS) or language not in dict(LANGUAGES):
+        raise Http404
+    name = (request.POST.get("name") or "Asha").strip()[:30]
+    try:
+        tenant = worker.pilot_tenant()
+        row = TmsClient(tenant).create_ndr(reason, language, name)
+        shipment, _ = ingest.upsert(tenant, row)
+        conversation = orchestrator.start(shipment, "demo")
+    except (TmsError, TmsUnavailable, AttributeError):
+        messages.error(request, "The TMS sandbox did not answer. Please try again in a few seconds.")
+        return redirect("home")
+    return redirect("chat", conversation.pk)
+
+
+def chat(request, conversation_id):
+    conversation = get_object_or_404(Conversation.objects.select_related("shipment"), pk=conversation_id)
+    return render(request, "rescue/chat.html", {"c": conversation, "s": conversation.shipment})
+
+
+def call(request, conversation_id):
+    """Bonus: a voice call in the browser. Speech runs on the device; the brain is the same agent."""
+    conversation = get_object_or_404(Conversation.objects.select_related("shipment"), pk=conversation_id)
+    return render(request, "rescue/call.html", {"c": conversation, "s": conversation.shipment, "voice": VOICE[conversation.language]})
+
+
+def chat_messages(request, conversation_id):
+    """GET: messages after ?after=<id>, plus the live side panel. POST: the customer says something."""
+    conversation = get_object_or_404(Conversation.objects.select_related("shipment"), pk=conversation_id)
+    if request.method == "POST":
+        text = (request.POST.get("text") or "").strip()
+        if text:
+            try:
+                orchestrator.receive(conversation.pk, text)
+            except TimeoutError:
+                return JsonResponse({"error": "busy"}, status=409)
+        conversation.refresh_from_db()
+    after = request.GET.get("after", "0")
+    rows = conversation.messages.filter(pk__gt=int(after) if after.isdigit() else 0)
+    return JsonResponse({
+        "messages": [
+            {"id": m.pk, "author": m.author, "text": m.text, "time": f"{localtime(m.created_at):%H:%M}"} for m in rows
+        ],
+        "voice": VOICE[conversation.language],
+        "status": conversation.get_status_display(),
+        "panel": panel(conversation) if conversation.source == "demo" else None,
+    })
+
+
+def panel(conversation):
+    """What the desk and the TMS see. Shown to the tester only in demo chats."""
+    s = conversation.shipment
+    s.refresh_from_db()
+    plan = f"{s.next_attempt_date:%a %d %b}, {s.next_attempt_slot}" if s.next_attempt_date else "none"
+    return {
+        "tms": [
+            ["Status", s.tms_status], ["Next attempt", plan], ["Payment", s.payment_mode],
+            ["Address", ", ".join(filter(None, [s.address.get("line1"), s.address.get("landmark"), s.address.get("pincode")]))],
+            ["Opted out", "yes" if s.opted_out else "no"],
+        ],
+        "events": [
+            {"time": f"{localtime(e.created_at):%H:%M:%S}", "kind": e.kind.replace("_", " ").capitalize(), "detail": e.detail}
+            for e in s.events.all()
+        ],
+    }
+
+
+@require_POST
+def demo_skip_time(request, conversation_id):
+    """Demo only: pretend the silence timer ran out (reminder first, then the desk)."""
+    conversation = get_object_or_404(Conversation, pk=conversation_id, source="demo")
+    return JsonResponse({"result": worker.expire_silence(conversation)})

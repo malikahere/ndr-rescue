@@ -13,7 +13,9 @@ SLOT_CLOSES = {"morning": 11, "afternoon": 15, "evening": 19}  # last hour we st
 MAX_DAYS = 3
 
 # Word boundaries that also work for Devanagari and Tamil, where \b breaks on vowel signs.
-L, R = r"(?<![\w\u0900-\u0DFF])", r"(?![\w\u0900-\u0DFF])"
+# U+0964/0965 (the danda, a full stop) sit inside the Devanagari block and must stay boundaries.
+_LETTER = r"[\w\u0900-\u0963\u0966-\u0DFF]"
+L, R = f"(?<!{_LETTER})", f"(?!{_LETTER})"
 
 
 def words(pattern):
@@ -47,7 +49,7 @@ WEEKDAYS = [
 WEEKDAY_RES = [words(p + r"") for p in WEEKDAYS]
 SLOT_WORDS = {
     "morning": words(
-        r"morn(?:ing)?s?|mrng|mrning|mornin|forenoon|before noon|subah|subha|subeh|savere|sawere|सुबह|सवेरे|सुबह-सुबह"
+        r"morn(?:ing)?s?|mrng|mrning|mornin|forenoon|before noon|subah|subha|subeh|savere|sawere|before lunch|முற்பகல்|सुबह|सवेरे|सुबह-सुबह"
         r"|காலை(?:யில்|யிலேயே|ல|லேயே|க்கு|யிலே)?|ka+la+i(?:la|yil|yila)?|kalaila"
     ),
     "afternoon": words(
@@ -98,14 +100,16 @@ IN_N_DAYS = [
 ]
 CLOCK = re.compile(
     rf"(?P<pre>{L}(?:after|before|by|till|until|around|about|at|from|post|बजे|सुबह|शाम){R}\s*)?"
-    rf"{L}{_NUM}{_MIN}\s*(?:(?P<ampm>[ap]\.?\s?m\.?){R}|(?P<unit>o'?\s?clock|baje|bje|bajey|बजे|மணி(?:க்கு|க்கு\s?மேல்|ளவில்|க்குள்ள)?|mani(?:kku|ku)?){R})?"
+    rf"{L}{_NUM}{_MIN}\s*(?:(?P<ampm>[ap]\.?\s?m\.?){R}|(?P<unit>o'?\s?clock|baje|bje|bajey|बजे|மணி(?:க்குள்ளே?|க்குள்ள|க்கு\s?மேல்|க்கெல்லாம்|க்கு|ளவில்|யில்|ல)?|mani(?:kku|ku)?){R})?"
     rf"(?P<post>\s*(?:ke baad|ke bad|baad|के बाद|बाद|se pehle|ke pehle|pehle|से पहले|के पहले|पहले|மேல|மேல்|மேலே|பிறகு|அப்புறம்|முன்னாடி|முன்|முன்பு|முன்னால|mela|munnadi|apparam|appuram){R})?",
     re.I,
 )
+_TO = r"\s*(?:-|–|to|till|se|and|n|से|முதல்|லிருந்து|டு)\s*"
 CLOCK_RANGE = re.compile(
-    rf"{L}(\d{{1,2}}){_MIN}\s*(?:[ap]m)?\s*(?:-|–|to|se|and|से|முதல்|லிருந்து)\s*(\d{{1,2}}){_MIN}\s*([ap]\.?m|baje|बजे|மணி|o'?clock)", re.I
+    rf"(?P<open>{L}(?:between|btwn|b/w|betw|from){R}\s*)?{L}(\d{{1,2}}){_MIN}\s*(?:[ap]m)?{_TO}(\d{{1,2}}){_MIN}"
+    rf"\s*(?P<unit>[ap]\.?m|baje|बजे|மணி|o'?clock|ke bee?ch|ke darmiyan|के बीच|க்குள்)?", re.I
 )
-BEFORE = re.compile(r"before|by|till|until|pehle|पहले|முன்|munnadi|க்குள்ள", re.I)
+BEFORE = re.compile(r"before|by|till|until|pehle|पहले|முன்|munnadi|க்குள்", re.I)
 AFTER = re.compile(r"after|post|baad|bad|बाद|மேல்|மேல|பிறகு|அப்புறம்|mela|app[au]ram", re.I)
 MONTHS = "jan feb mar apr may jun jul aug sep oct nov dec".split()
 HINDI_MONTHS = {"जनवरी": 1, "दिसंबर": 12, "दिसम्बर": 12, "ஜனவரி": 1, "டிசம்பர்": 12}
@@ -113,16 +117,19 @@ DATES = [
     re.compile(rf"{L}(\d{{1,2}})(?:st|nd|rd|th)?\s*(?:of\s+)?(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*{R}", re.I),
     re.compile(rf"{L}(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+(\d{{1,2}})(?:st|nd|rd|th)?{R}", re.I),
     re.compile(rf"{L}(\d{{1,2}})\s*(जनवरी|दिसंबर|दिसम्बर|ஜனவரி|டிசம்பர்)"),
-    re.compile(rf"{L}(\d{{1,2}})[/-](\d{{1,2}})(?:[/-]\d{{2,4}})?{R}"),
+    re.compile(rf"{L}(\d{{1,2}})/(\d{{1,2}})(?:/\d{{2,4}})?{R}"),  # not "9-10", which is a time window
     re.compile(rf"{L}(\d{{1,2}})\s*(?:tareekh|tarikh|tareek|तारीख|தேதி|aam thethi|ஆம் தேதி|தேதிக்கு)", re.I),
     re.compile(rf"{L}(?:on\s+)?(?:the\s+)?(\d{{1,2}})(?:st|nd|rd|th){R}(?!\s*(?:cross|main|floor|stage|phase|block|street|lane|road|sector|avenue))", re.I),
 ]
 
 # "not tomorrow" (before) and "kal nahi" (after)
-NOT_BEFORE = re.compile(r"(?:\bnot|\bno|\bexcept|\binstead of|\bcan'?t(?: do)?|\bavoid|\bskip|\brather than|\bnahi)\s*(?:on|in|the|this|for|possible|available|be|home)?\s*(?:the\s+)?$", re.I)
+NOT_BEFORE = re.compile(r"(?:\bnot|\bno|\bexcept|\binstead of|\bcan'?t(?: do)?|\bavoid|\bskip|\brather than|\bnahi)\s*(?:on|in|the|this|for|possible|available|free|around|be|at home|home)?\s*(?:on\s+|the\s+)?$", re.I)
+UNTIL_BEFORE = re.compile(r"\b(?:till|until|upto|up to)\s*$", re.I)
+UNTIL_AFTER = re.compile(r"^\s*(?:night|evening|raat|shaam|रात|शाम)?\s*(?:tak|तक|வரை\S*|varaikum)(?!\S)", re.I)
+LIST_GLUE = re.compile(r"\s*(?:or|and|nor|ya|aur|/|या|और|அல்லது)\s*", re.I)
 NOT_AFTER = re.compile(
     r"^\s*(?:ko|ke|mein|me|to|toh|ku|la|को|तो|में|के दिन|is|will|i am|i'm|i|im|main|mai|मैं|நான்|naan)?\s*(?:am|i|main|मैं)?\s*"
-    r"(?:nahi|nhi|nahin|nai|mat|not|won'?t|wont|can'?t|cant|cannot|busy|no\b|out of|नहीं|नही|मत|வேண்டாம்|வேணாம்|முடியாது|முடியல|இல்ல|இருக்க மாட்ட|வீட்ல இருக்க மாட்ட|venam|vendam|mudiyathu|illa)",
+    r"(?:(?:to |toh |तो )?(?:meeting|busy|office|kaam|bahar|baahar|बाहर|काम|मीटिंग|ऑफिस|மீட்டிங்|வேலை|வெளிய)|nahi|nhi|nahin|nai|mat|not|won'?t|wont|can'?t|cant|cannot|busy|no\b|out of|नहीं|नही|मत|வேண்டாம்|வேணாம்|முடியாது|முடியல|இல்ல|இருக்க மாட்ட|வீட்ல இருக்க மாட்ட|venam|vendam|mudiyathu|illa)",
     re.I,
 )
 # A past-tense marker cancels the day words before it: "kal ghar pe nahi tha" is yesterday.
@@ -163,7 +170,15 @@ def read(text, today=None):
             info.day = kept[0][2]  # "tomorrow or day after": take the sooner one and read it back
 
     slots = _slot_mentions(text)
-    live = [s for s in slots if not _negated(text, s[0], s[1], slots + mentions)]
+    dropped_days = [m for m in mentions if m not in kept]
+    live = [
+        s for s in slots
+        if not _negated(text, s[0], s[1])
+        # "travelling till wed night": the slot goes with the day it is attached to
+        and not (kept and any(0 <= s[0] - m[1] <= 2 for m in dropped_days))
+    ]
+    if not live:  # words like "shaam" are clearer than numbers, so clock times only count without them
+        live = [c for c in _clock_mentions(text) if not _negated(text, c[0], c[1])]
     if live:
         info.slot = live[-1][2]
     dead = [s for s in slots if s not in live]
@@ -234,13 +249,14 @@ def _number(token):
 
 
 def _slot_mentions(text):
-    found = [(m.start(), m.end(), slot) for slot, pattern in SLOT_WORDS.items() for m in pattern.finditer(text)]
-    if found:
-        return sorted(found)  # "shaam 6 baje": the word is clearer than the number
+    return sorted((m.start(), m.end(), slot) for slot, pattern in SLOT_WORDS.items() for m in pattern.finditer(text))
+
+
+def _clock_mentions(text):
     window = _slot_from_range(text)
     if window:
-        m = CLOCK_RANGE.search(text)
-        return [(m.start(), m.end(), window)]
+        return [window]
+    found = []
     for m in CLOCK.finditer(text):
         slot = _slot_from_clock(m)
         if slot:
@@ -250,13 +266,13 @@ def _slot_mentions(text):
 
 def _slot_from_range(text):
     """"10-12 baje", "4 to 6 pm": the start of the window decides."""
-    m = CLOCK_RANGE.search(text)
-    if not m:
+    m = next((m for m in CLOCK_RANGE.finditer(text) if m["open"] or m["unit"]), None)
+    if not m or not (1 <= int(m[2]) <= 23 and 1 <= int(m[3]) <= 23):
         return None
-    start, end = int(m[1]), int(m[2])
-    if start < 8 or (m[3].lower().startswith("p") and start < end):
+    start, end = int(m[2]), int(m[3])
+    if start < 8 or ((m["unit"] or "").lower().startswith("p") and start < end):
         start += 12 if start < 12 else 0
-    return "morning" if start < 12 else "afternoon" if start < 16 else "evening"
+    return m.start(), m.end(), "morning" if start < 12 else "afternoon" if start < 16 else "evening"
 
 
 def _slot_from_clock(m):
@@ -300,14 +316,15 @@ def _cancelled(text, mention, mentions):
         return True
     if day == ist_now().date() and PAST_EN.search(text[:start]) and len(mentions) == 1 and re.search(r"today", text[start:end], re.I):
         return not re.search(r"\b(?:but|so|please|deliver|send|come)\b", text[:start], re.I)
-    return _negated(text, start, end, mentions)
-
-
-def _negated(text, start, end, mentions):
-    if NOT_BEFORE.search(text[:start]):
+    if _negated(text, start, end) or UNTIL_BEFORE.search(text[:start]) or UNTIL_AFTER.match(text[end:]):
         return True
-    tail = text[end:]
-    return bool(NOT_AFTER.match(tail))
+    # "not free tue or wed": the "not" covers the whole list
+    previous = [m for m in mentions if m[1] <= start]
+    return bool(previous) and bool(LIST_GLUE.fullmatch(text[previous[-1][1]:start])) and bool(NOT_BEFORE.search(text[:previous[-1][0]]))
+
+
+def _negated(text, start, end):
+    return bool(NOT_BEFORE.search(text[:start]) or NOT_AFTER.match(text[end:]))
 
 
 # --- booking rules ---

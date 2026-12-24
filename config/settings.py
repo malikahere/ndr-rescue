@@ -113,6 +113,7 @@ TMS_RATE_PER_MINUTE = 30
 TMS_BACKGROUND_RATE = 18  # background jobs may only use this many, so a customer never waits behind the poller
 
 EVAL_HOOKS_ENABLED = env_bool("EVAL_HOOKS_ENABLED")
+SITE_URL = env("SITE_URL") or (f"https://{RENDER_HOST}" if RENDER_HOST else "")  # for the TMS webhook
 
 # --- LLM fallback ---
 ANTHROPIC_API_KEY = env("ANTHROPIC_API_KEY")
@@ -131,6 +132,7 @@ CONTACT_HOURS = tuple(int(h) for h in env("CONTACT_HOURS", "8-21").split("-"))
 POLL_SECONDS = int(env("POLL_SECONDS", "120"))
 MAX_NEW_CONVERSATIONS_PER_TICK = int(env("MAX_NEW_CONVERSATIONS_PER_TICK", "10"))
 SEED_DEMO = env_bool("SEED_DEMO")
+SEED_DEMO_CONVERSATIONS = 120
 
 # --- Cost model ---
 WHATSAPP_INR_PER_MESSAGE = float(env("WHATSAPP_INR_PER_MESSAGE", "0.145"))

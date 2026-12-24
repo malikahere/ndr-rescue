@@ -74,6 +74,8 @@ def execute(writeback, background=False):
     if writeback.status != WriteBack.PENDING:
         return writeback
     shipment = writeback.shipment
+    if writeback.conversation and writeback.conversation.source == "simulated":
+        background = True  # played-back customers must not use up a real customer's rate budget
     client = TmsClient(shipment.tenant, background)
     path = f"/v1/shipments/{shipment.awb}/{ENDPOINTS[writeback.action]}"
     deadline, attempt = client.deadline(), 0

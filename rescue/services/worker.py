@@ -12,7 +12,7 @@ from django.db.models import Exists, OuterRef
 from .. import clock
 from ..models import Conversation, Lease, Shipment, Tenant, TmsCall, WriteBack
 from ..tms import TmsClient, TmsError, TmsUnavailable, create_sandbox_tenant
-from . import ingest, orchestrator, timeline
+from . import demo, ingest, orchestrator, timeline
 
 log = logging.getLogger(__name__)
 
@@ -36,7 +36,7 @@ def tick(holder):
     """One round of work. Each job is isolated: a TMS outage must not stop the reminders."""
     if not Lease.take("worker", holder, seconds=600):
         return False
-    jobs = [finish_parked_writes, remind_silent, hand_over_silent, poll_feed, open_conversations, prune]
+    jobs = [finish_parked_writes, remind_silent, hand_over_silent, poll_feed, open_conversations, simulate_customers, prune]
     for job in jobs:
         try:
             job()
@@ -67,6 +67,14 @@ def open_conversations():
     waiting = Shipment.objects.filter(tenant=tenant, tms_status="NDR", opted_out=False).filter(~Exists(talked))
     for shipment in waiting.order_by("-attempted_at")[: settings.MAX_NEW_CONVERSATIONS_PER_TICK]:
         orchestrator.start(shipment, "live", background=True)
+
+
+def simulate_customers():
+    tenant = pilot_tenant() if settings.SEED_DEMO else None
+    if tenant:
+        for _ in range(3):
+            if not demo.play_next(tenant):
+                break
 
 
 def _silent(minutes, reminded):

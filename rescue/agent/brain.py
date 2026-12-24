@@ -56,8 +56,9 @@ def decide(draft, text, ctx):
     if s.stop:  # beats everything else, whatever stage we are in
         d.opt_out = True
         return d
-    if s.human or s.already_got or s.already_paid:
-        reason = "asked for a person" if s.human else "says already received" if s.already_got else "says already paid"
+    asks_human = s.human and not s.discount  # "ask your manager for a discount" is about the discount
+    if asks_human or ((s.already_got or s.already_paid) and not s.refuse):
+        reason = "asked for a person" if asks_human else "says already received" if s.already_got else "says already paid"
         return _handoff(d, reason)
     if s.no_attempt:
         d.no_attempt = True
@@ -170,12 +171,15 @@ def _on_open(d, s, ctx):
 
     if s.discount and not (s.when or s.address):
         d.say.append(("no_promise", {}))
-        draft.update(stage="collect", goal="", asked="")
+        draft.update(stage="collect", goal="", asked="", offered_return=True)
         return None
     if s.discount:
         d.say.append(("no_promise_short", {}))
     if wants_out:
         draft.update(goal="rto")
+        # We just asked "deliver again, or return it?" and they said "yes, return it": that is the confirmation.
+        if draft.pop("offered_return", False) and s.yes and not _leads_with_no(s) and "rto" in ctx.allowed:
+            return _commit(d, ctx)
         return _ask_confirm(d, ctx)
     if s.address or s.wrong_address:
         draft["goal"] = "address"
@@ -188,6 +192,11 @@ def _on_open(d, s, ctx):
         draft["goal"] = "prepaid"
         _merge(draft, s)
         return _next_question(d, ctx)
+    if s.abuse and not (s.want or s.keep_cash or s.no_attempt or s.when.slot):
+        d.close = True
+        draft["closed"] = True
+        d.say.append(("close_politely", {}))
+        return None
     if s.when:
         if draft["goal"] != "address" or draft["stage"] == "done":
             draft["goal"] = "reattempt"
@@ -195,10 +204,6 @@ def _on_open(d, s, ctx):
             draft.pop("day", None), draft.pop("slot", None)
         _merge(draft, s)
         return _next_question(d, ctx)
-    if s.abuse and not (s.want or s.keep_cash or s.no_attempt):
-        d.close = True
-        d.say.append(("close_politely", {}))
-        return None
     if _side_talk(d, s, ctx):
         return None
     if finished or draft.get("optional"):
@@ -224,7 +229,12 @@ def _on_open(d, s, ctx):
     if s.thanks:
         d.say.append(("welcome", {}))
         return None
+    if draft.get("closed"):  # we said goodbye to an angry customer; do not start pitching again
+        d.close = True
+        d.say.append(("close_politely", {}))
+        return None
     d.say.append(("redirect", {}))
+    draft["offered_return"] = True
     return None
 
 
