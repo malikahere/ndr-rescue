@@ -174,6 +174,19 @@ class Event(models.Model):
     class Meta:
         ordering = ["id"]
 
+    LABELS = {
+        "NDR_RECEIVED": "Failure received", "CONTACTED": "Customer contacted", "NOT_CONTACTED": "Not contacted",
+        "MESSAGE_SENT": "Message sent", "MESSAGE_RECEIVED": "Customer replied", "CUSTOMER_CONFIRMED": "Customer said yes",
+        "REATTEMPT_SCHEDULED": "Re-attempt booked", "ADDRESS_UPDATED": "Address corrected", "PREPAID_LINK_CREATED": "Payment link created",
+        "RTO_CONFIRMED": "Return confirmed", "OPTED_OUT": "Opted out", "TMS_REJECTED": "TMS said no", "TMS_WRITE_PENDING": "TMS not answering",
+        "DUPLICATE_SKIPPED": "Repeat not sent", "NO_ATTEMPT_CLAIMED": "Says nobody came", "HANDED_TO_DESK": "Handed to the desk",
+        "TAKEN_OVER": "Desk took over", "RELEASED": "Handed back to the agent", "PROMISE_BLOCKED": "Desk message blocked",
+    }
+
+    @property
+    def label(self):
+        return self.LABELS.get(self.kind, self.kind.replace("_", " ").capitalize())
+
 
 class WriteBack(models.Model):
     """Outbox row for one TMS write. Saved BEFORE the call, so a crash or a lost response is

@@ -12,4 +12,5 @@ python manage.py seed_users
 ) &
 
 # One process with threads: conversations spend their time waiting for the TMS, not computing.
-exec gunicorn config.wsgi --bind "0.0.0.0:${PORT:-8000}" --workers 1 --threads 12 --timeout 120 --access-logfile -
+exec gunicorn config.wsgi --bind "0.0.0.0:${PORT:-8000}" --workers 1 --threads 12 --timeout 120 --access-logfile - \
+  --access-logformat "%(m)s %(s)s %(M)sms"  # no paths: they hold chat links and the webhook token

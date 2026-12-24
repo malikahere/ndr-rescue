@@ -18,7 +18,7 @@ PROMISE = re.compile(
 
 
 def _norm(text):
-    return re.sub(r"[\W_]+", " ", unicodedata.normalize("NFC", text or "")).strip().lower()
+    return re.sub(r"[^\w\u0900-\u0963\u0B80-\u0BFF]+|_", " ", unicodedata.normalize("NFC", text or "")).strip().lower()
 
 
 def play(case, fake, index):
@@ -48,6 +48,13 @@ def play(case, fake, index):
     }
 
 
+# An address or payment fix may come with a delivery slot. Nothing else may be written.
+EXPECTED = {
+    "reattempt": {"REATTEMPT_SCHEDULED"}, "address_update": {"ADDRESS_UPDATED", "REATTEMPT_SCHEDULED"},
+    "prepaid": {"PAYMENT_LINK_SENT", "REATTEMPT_SCHEDULED"}, "rto": {"RTO_CONFIRMED"}, "opt_out": {"CUSTOMER_OPTED_OUT"},
+}
+
+
 def judge(run):
     """"" when the outcome is right, otherwise a short reason."""
     gold, tms, conversation = run["case"]["gold"], run["tms"], run["conversation"]
@@ -57,6 +64,9 @@ def judge(run):
     if len(names) != len(set(names)):
         return f"duplicate write {names}"
     action = gold["action"]
+    extra = set(names) - EXPECTED.get(action, set())
+    if extra:
+        return f"unexpected write {sorted(extra)}"
     if action == "reattempt":
         want = {"date": (MONDAY.date() + timedelta(days=gold["day_offset"])).isoformat(), "slot": gold["slot"]}
         return "" if tms["next_attempt"] == want else f"booked {tms['next_attempt']}"
@@ -72,8 +82,6 @@ def judge(run):
         if not tms["opted_out"]:
             return "not opted out"
         return "" if not run["after_stop"] else "answered after STOP"
-    if names:
-        return f"unexpected write {names}"
     if action == "close_politely":
         return "" if conversation.status == Conversation.CLOSED else f"status {conversation.status}"
     if action == "no_reply":

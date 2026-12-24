@@ -1,11 +1,12 @@
 """HTTP surface: the judges' hooks, the console and its permissions."""
 import json
+from datetime import timedelta
 
 from django.contrib.auth.models import User
 from django.urls import reverse
 
 from rescue.models import BrandConfig, Conversation, Shipment, Tenant
-from rescue.services import orchestrator, worker
+from rescue.services import metrics, orchestrator, worker
 from rescue.views.api import webhook_token
 
 from .base import RescueTestCase
@@ -96,6 +97,19 @@ class ConsoleTests(RescueTestCase):
         self.assertNotContains(page, "9812345678")
         self.assertContains(page, "******5678")
 
+    def test_rejected_form_keeps_what_was_typed(self):
+        conversation, _ = self.talk()
+        self.act(conversation, action="take")
+        page = self.act(conversation, action="address", line1="Flat 9, Rose Villa", landmark="", pincode="999999")
+        self.assertContains(page, "Not saved")
+        self.assertContains(page, "Flat 9, Rose Villa")
+        self.assertNotContains(self.client.get(reverse("conversation", args=[conversation.pk])), "Flat 9, Rose Villa")
+
+    def test_only_a_lead_opens_the_llm_audit(self):
+        self.assertContains(self.client.get(reverse("llm-audit"), follow=True), "Only a lead")
+        self.client.force_login(self.lead)
+        self.assertEqual(self.client.get(reverse("llm-audit")).status_code, 200)
+
     def test_customer_text_is_escaped(self):
         conversation, _ = self.talk("<script>alert(1)</script>")
         self.assertNotContains(self.client.get(reverse("conversation", args=[conversation.pk])), "<script>alert")
@@ -166,3 +180,26 @@ class WebhookTests(RescueTestCase):
 
     def test_wrong_token(self):
         self.assertEqual(self.client.post("/api/tms/webhook/guess/", "{}", content_type="application/json").status_code, 404)
+
+
+class MetricsTests(RescueTestCase):
+    def numbers(self):
+        return metrics.summary(Conversation.objects.all())
+
+    def test_rescued_needs_a_booked_delivery_that_has_not_failed(self):
+        self.talk("tomorrow evening", "yes")
+        self.talk("Send me the UPI link", "yes", awb="DLVT2", reason="COD_NOT_READY")
+        self.talk("STOP", awb="DLVT3", phone="9812345670")
+        self.talk("I don't want it, cancel", "yes", awb="DLVT4", reason="CUSTOMER_REFUSED")
+        m = self.numbers()
+        self.assertEqual((m["contacted"], m["opted_out"], m["returned"]), (4, 1, 1))
+        self.assertEqual((m["rescued"], m["half_way"]), (1, 1))  # a payment link alone is not a rescue
+        Conversation.objects.filter(shipment__awb="DLVT1").update(failed_again=True)
+        self.assertEqual(self.numbers()["rescued"], m["rescued"] - 1)
+
+    def test_a_shipment_counts_once(self):
+        first, _ = self.talk("tomorrow evening", "yes")
+        second = Conversation.objects.create(shipment=first.shipment, language="en")
+        Conversation.objects.filter(pk=second.pk).update(started_at=first.started_at + timedelta(days=1))
+        second.messages.create(author="agent", text="Hello again")
+        self.assertEqual((self.numbers()["contacted"], self.numbers()["rescued"]), (1, 0))

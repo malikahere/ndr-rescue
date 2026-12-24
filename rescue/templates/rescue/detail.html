@@ -12,20 +12,21 @@
   </form>
   {% if mine and c.status != 'opted_out' %}
   <form method="post" action="{% url 'conversation-action' c.pk %}" class="actions" style="margin-top:12px">{% csrf_token %}
-    <input name="text" placeholder="Write to the customer" aria-label="Write to the customer" style="flex:1" maxlength="2000" autofocus><button name="action" value="say">Send</button></form>
-  <p class="muted small">Never promise a refund, a discount or free delivery.</p>
-  <details><summary>Book a re-attempt</summary>
+    <input name="text" placeholder="Write to the customer" aria-label="Write to the customer" style="flex:1" maxlength="2000" value="{{ typed.text|default:'' }}" autofocus><button name="action" value="say">Send</button></form>
+  <p class="muted small">A message that offers a refund, a discount or free delivery is not sent.</p>
+  <details {% if typed.action == 'reattempt' %}open{% endif %}><summary>Book a re-attempt</summary>
     <form method="post" action="{% url 'conversation-action' c.pk %}" class="actions">{% csrf_token %}<input type="hidden" name="action" value="reattempt">
-      <select name="date" aria-label="Day">{% for d in days %}<option value="{{ d|date:'Y-m-d' }}">{{ d|date:"l j M" }}</option>{% endfor %}</select>
-      <select name="slot" aria-label="Slot">{% for slot in slots %}<option>{{ slot }}</option>{% endfor %}</select><button>Book</button></form></details>
-  <details><summary>Correct the address</summary>
+      <select name="date" aria-label="Day">{% for d in days %}<option value="{{ d|date:'Y-m-d' }}" {% if typed.date == d|date:'Y-m-d' %}selected{% endif %}>{{ d|date:"l j M" }}</option>{% endfor %}</select>
+      <select name="slot" aria-label="Slot">{% for slot in slots %}<option {% if typed.slot == slot %}selected{% endif %}>{{ slot }}</option>{% endfor %}</select><button>Book</button></form></details>
+  <details {% if typed.action == 'address' %}open{% endif %}><summary>Correct the address</summary>
     <form method="post" action="{% url 'conversation-action' c.pk %}" class="actions">{% csrf_token %}<input type="hidden" name="action" value="address">
-      <input name="line1" placeholder="House and street" value="{{ s.address.line1|default:'' }}" required> <input name="landmark" placeholder="Landmark" value="{{ s.address.landmark|default:'' }}" required>
-      <input name="city" placeholder="City" value="{{ s.address.city|default:'' }}" required> <input name="pincode" placeholder="Pincode" value="{{ s.address.pincode|default:'' }}" pattern="[0-9]{6}" required size="8"><button>Save</button></form></details>
+      <input name="line1" placeholder="House and street" value="{{ form.line1 }}" required> <input name="landmark" placeholder="Landmark" value="{{ form.landmark }}">
+      <input name="pincode" placeholder="Pincode" value="{{ form.pincode }}" pattern="[0-9]{6}" title="6 digits" required size="8"><button>Save</button></form></details>
   <details><summary>Payment or return</summary><div class="actions">
     <form method="post" action="{% url 'conversation-action' c.pk %}">{% csrf_token %}<input type="hidden" name="action" value="prepaid"><button class="plain">Send a payment link</button></form>
     <form method="post" action="{% url 'conversation-action' c.pk %}" data-confirm="Return this parcel to {{ s.brand }}?">{% csrf_token %}<input type="hidden" name="action" value="rto"><button class="danger">Confirm the return</button></form></div></details>
   {% endif %}
 </div>
+<p class="note warning" id="changed" hidden>This conversation has changed. <a href="">Reload</a></p>
 <div id="live">{% include "rescue/_detail.html" %}</div>
 {% endblock %}

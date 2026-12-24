@@ -1,16 +1,24 @@
 """The NDR desk's console: live list, conversation view, takeover, metrics, brand settings, LLM audit."""
+import json
+
 from django.contrib import messages
-from django.contrib.auth.decorators import login_required, user_passes_test
+from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils.dateparse import parse_datetime
 from django.views.decorators.http import require_GET, require_POST
 
-from ..agent import schedule
-from ..models import ACTIONS, LANGUAGES, REASONS, BrandConfig, Conversation, LlmCall, WriteBack
+from .. import crypto
+from ..agent import address, schedule
+from ..models import ACTIONS, LANGUAGES, REASONS, BrandConfig, Conversation, LlmCall, Shipment, WriteBack
 from ..services import lease, metrics, orchestrator
 
-lead_only = user_passes_test(lambda user: user.is_staff)
+TMS_ERRORS = {
+    "SUNDAY": "there is no delivery on Sundays", "BAD_DATE": "the day must be within the next 3 days",
+    "BAD_SLOT": "that slot does not exist", "NOT_SERVICEABLE": "we do not deliver to that pincode",
+    "BAD_PINCODE": "that pincode does not exist", "OPTED_OUT": "the customer has opted out",
+}
 
 FILTERS = {  # query parameter -> (label, choices, model field)
     "status": ("Status", Conversation.STATUSES, "status"),
@@ -55,10 +63,10 @@ def conversation_list(request):
     page = Paginator(rows, 25).get_page(request.GET.get("page"))
     query = request.GET.copy()
     query.pop("page", None), query.pop("partial", None)
-    context = {"page": page, "query": query.urlencode()}
+    context = {"page": page, "query": query.urlencode(), "m": metrics.summary(filtered(request))}
     if request.GET.get("partial"):
         return render(request, "rescue/_list.html", context)
-    context.update(menus=_filter_menus(request), m=metrics.summary(filtered(request)), q=request.GET.get("q", ""), desk=request.GET.get("desk"))
+    context.update(menus=_filter_menus(request), q=request.GET.get("q", ""), desk=request.GET.get("desk"))
     return render(request, "rescue/list.html", context)
 
 
@@ -71,7 +79,13 @@ def conversation_detail(request, conversation_id):
         "writes": c.shipment.writebacks.all(), "mine": c.assigned_to_id == request.user.id,
         "days": schedule.open_days(), "slots": schedule.SLOTS,
         "others": c.shipment.conversations.exclude(pk=c.pk),
+        "tms_events": [{**e, "at": parse_datetime(e.get("at") or "")} for e in c.shipment.tms_timeline],
     }
+    if not request.GET.get("partial"):  # what they typed before the TMS or we said no
+        typed = request.session.pop(f"typed-{c.pk}", None)
+        typed = json.loads(crypto.decrypt(typed)) if typed else {}
+        context["typed"] = typed
+        context["form"] = {k: typed.get(k, c.shipment.address.get(k, "")) for k in ("line1", "landmark", "pincode")}
     template = "rescue/_detail.html" if request.GET.get("partial") else "rescue/detail.html"
     return render(request, template, context)
 
@@ -93,20 +107,33 @@ def conversation_action(request, conversation_id):
             _desk_write(request, conversation_id, action)
     except (PermissionError, lease.Busy, ValueError) as exc:
         messages.error(request, str(exc))
+        _remember_input(request, conversation_id)
     return redirect("conversation", conversation_id)
+
+
+def _remember_input(request, conversation_id):
+    keep = ("action", "text", "date", "slot", "line1", "landmark", "pincode")
+    typed = {k: request.POST[k][:500] for k in keep if k in request.POST}
+    request.session[f"typed-{conversation_id}"] = crypto.encrypt(json.dumps(typed))  # an address, so not in plain text
 
 
 def _desk_write(request, conversation_id, action):
     post = request.POST
     if action == "reattempt":
         day, slot = post.get("date", ""), post.get("slot", "")
-        if slot not in schedule.SLOTS or schedule.problem_with(schedule.as_date(day), slot):
+        try:
+            bookable = slot in schedule.SLOTS and not schedule.problem_with(schedule.as_date(day), slot)
+        except ValueError:
+            bookable = False
+        if not bookable:
             raise ValueError("Pick a day in the next 3 days (no Sundays) and a slot that has not passed.")
         payload = {"date": day, "slot": slot, "note": f"Booked by desk ({request.user.username})"}
     elif action == "address":
-        payload = {k: post.get(k, "").strip() for k in ("line1", "landmark", "city", "pincode")}
-        if not all(payload.values()):
-            raise ValueError("House and street, landmark, city and pincode are all needed.")
+        payload = {k: post.get(k, "").strip()[:200] for k in ("line1", "landmark", "pincode")}
+        if not payload["line1"] or not payload["pincode"]:
+            raise ValueError("House and street, and the pincode, are needed.")
+        current = Conversation.objects.select_related("shipment").get(pk=conversation_id).shipment.address.get("city", "")
+        payload["city"] = address.city_for(payload["pincode"], current)
     elif action == "prepaid":
         payload = {"mode": "prepaid"}
     else:
@@ -117,15 +144,20 @@ def _desk_write(request, conversation_id, action):
     elif row.status == WriteBack.PENDING:
         messages.warning(request, "The TMS is not answering. It will be retried automatically, do not submit it again.")
     else:
-        messages.error(request, f"The TMS rejected this: {row.error_code}")
+        messages.error(request, f"Not saved: {TMS_ERRORS.get(row.error_code, 'the TMS said ' + row.error_code)}.")
+        _remember_input(request, conversation_id)
 
 
 @login_required
 @require_GET
 def metrics_page(request):
-    rows = filtered(request)
+    rows, shipments = filtered(request), Shipment.objects.all()
+    if request.GET.get("brand"):
+        shipments = shipments.filter(brand=request.GET["brand"])
+    if request.GET.get("reason"):
+        shipments = shipments.filter(reason_code=request.GET["reason"])
     return render(request, "rescue/metrics.html", {
-        "m": metrics.summary(rows), "menus": _filter_menus(request),
+        "m": metrics.summary(rows), "on_time": metrics.reached_on_time(shipments), "by_source": metrics.breakdown(rows, "source"), "menus": _filter_menus(request),
         "by_reason": metrics.breakdown(rows, "shipment__reason_code"), "by_brand": metrics.breakdown(rows, "shipment__brand"),
     })
 
@@ -150,8 +182,10 @@ def brands(request):
 
 
 @login_required
-@lead_only
 @require_GET
 def llm_audit(request):
+    if not request.user.is_staff:
+        messages.error(request, "Only a lead can open the LLM audit.")
+        return redirect("console")
     page = Paginator(LlmCall.objects.order_by("-id"), 30).get_page(request.GET.get("page"))
     return render(request, "rescue/llm.html", {"page": page})

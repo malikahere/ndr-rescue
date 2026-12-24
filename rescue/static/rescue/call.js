@@ -27,6 +27,7 @@ function speak(text) {
     utterance.lang = voice;
     utterance.voice = speechSynthesis.getVoices().find((v) => v.lang.replace("_", "-") === voice) || null;
     utterance.onend = utterance.onerror = resolve;
+    setTimeout(resolve, 4000 + spoken.length * 120); // some browsers never report the end
     speechSynthesis.speak(utterance);
   });
 }
@@ -48,7 +49,10 @@ function listen() {
   listener.lang = voice;
   let heard = "";
   listener.onresult = (event) => { heard = event.results[0][0].transcript; };
-  listener.onerror = (event) => { if (event.error === "not-allowed") end("Microphone access was refused. Please use the chat."); };
+  listener.onerror = (event) => { 
+    if (event.error === "not-allowed" || event.error === "service-not-allowed") end("Microphone access was refused. Please use the chat.");
+    if (event.error === "network" || event.error === "language-not-supported") end("Speech recognition is not available here. Please use Chrome or the chat.");
+  };
   listener.onend = async () => {
     if (!live) return;
     if (!heard) {
@@ -59,8 +63,10 @@ function listen() {
     line(heard, true);
     state.textContent = "One moment";
     try {
-      const body = new URLSearchParams({ csrfmiddlewaretoken: call.dataset.csrf, text: heard });
-      const response = await fetch(`${call.dataset.url}?after=${last}`, { method: "POST", body });
+      const token = document.cookie.match(/(?:^|; )csrftoken=([^;]+)/)?.[1] || call.dataset.csrf;
+      const body = new URLSearchParams({ csrfmiddlewaretoken: token, text: heard });
+      const response = await fetch(`${call.dataset.url}?after=${last}`, { method: "POST", body, signal: AbortSignal.timeout(90000) });
+      if (!response.ok) throw new Error(response.status);
       const data = await response.json();
       voice = data.voice;
       await talk(data.messages);
@@ -87,10 +93,12 @@ answer.addEventListener("click", async () => {
   silences = 0;
   answer.disabled = true;
   hang.disabled = false;
-  const data = await (await fetch(call.dataset.url)).json();
-  voice = data.voice;
-  last = Math.max(0, ...data.messages.map((m) => m.id));
-  await talk(data.messages.filter((m) => m.author !== "customer").slice(-1));
-  listen();
+  try {
+    const data = await (await fetch(call.dataset.url, { signal: AbortSignal.timeout(20000) })).json();
+    voice = data.voice;
+    last = Math.max(0, ...data.messages.map((m) => m.id));
+    await talk(data.messages.filter((m) => m.author !== "customer").slice(-1));
+    listen();
+  } catch { end("Could not connect. Please try again."); }
 });
 hang.addEventListener("click", () => end("Call ended"));

@@ -45,9 +45,19 @@ async function refresh() {
   } catch { /* offline: the next poll tries again */ }
 }
 
-async function post(url, fields = {}) {
-  const body = new URLSearchParams({ csrfmiddlewaretoken: box.dataset.csrf, ...fields });
-  return fetch(url, { method: "POST", body });
+// Read at send time: logging in to the console in another tab changes the token.
+const token = () => document.cookie.match(/(?:^|; )csrftoken=([^;]+)/)?.[1] || box.dataset.csrf;
+
+function post(url, fields = {}) {
+  return fetch(url, { method: "POST", body: new URLSearchParams({ csrfmiddlewaretoken: token(), ...fields }) });
+}
+
+function notice(text) {
+  document.getElementById("notice")?.remove();
+  const element = node("div", "bubble left muted", text);
+  element.id = "notice";
+  thread.append(element);
+  thread.scrollTop = thread.scrollHeight;
 }
 
 async function say(text) {
@@ -63,11 +73,18 @@ async function say(text) {
     const response = await sending;
     typing.remove();
     if (!response.ok) throw new Error(response.status);
+    document.getElementById("notice")?.remove();
     show(await response.json());
-  } catch {
+  } catch (problem) {
     typing.remove();
-    input.value = text;
-    thread.append(node("div", "bubble left muted", "Could not send. Please try again."));
+    const out = problem.message === "403";
+    if (out) input.value = text;
+    // The text is stored before it is answered, so look before asking the customer to send it again.
+    busy = false;
+    await refresh();
+    const arrived = [...thread.querySelectorAll(".bubble.customer")].at(-1)?.firstChild.textContent === text;
+    if (!arrived) input.value = text;
+    notice(out ? "This page is out of date. Please reload it and send again." : arrived ? "This is taking longer than usual. The answer will appear here." : "Could not send. Please try again.");
   }
   busy = false;
   form.querySelector("button").disabled = false;
@@ -78,8 +95,11 @@ form.addEventListener("submit", (event) => { event.preventDefault(); say(input.v
 document.querySelectorAll("[data-say]").forEach((button) => button.addEventListener("click", () => say(button.dataset.say)));
 document.getElementById("skip")?.addEventListener("click", async (event) => {
   event.target.disabled = true;
-  await post(event.target.dataset.url);
-  await refresh();
+  try {
+    const response = await post(event.target.dataset.url);
+    await refresh();
+    notice(response.ok ? (await response.json()).result : "That did not work. Please try again.");
+  } catch { notice("That did not work. Please try again."); }
   event.target.disabled = false;
 });
 refresh();

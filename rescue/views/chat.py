@@ -30,7 +30,7 @@ def demo_start(request):
         row = TmsClient(tenant).create_ndr(reason, language, name)
         shipment, _ = ingest.upsert(tenant, row)
         conversation = orchestrator.start(shipment, "demo", trust_mirror=True)
-    except (TmsError, TmsUnavailable, AttributeError):
+    except (TmsError, TmsUnavailable, AttributeError, lease.Busy):
         messages.error(request, "The TMS sandbox did not answer. Please try again in a few seconds.")
         return redirect("home")
     return redirect("chat", conversation.pk)
@@ -82,7 +82,7 @@ def panel(conversation):
             ["Opted out", "yes" if s.opted_out else "no"],
         ],
         "events": [
-            {"time": f"{localtime(e.created_at):%H:%M:%S}", "kind": e.kind.replace("_", " ").capitalize(), "detail": e.detail}
+            {"time": f"{localtime(e.created_at):%H:%M:%S}", "kind": e.label, "detail": e.detail}
             for e in s.events.all()
         ],
     }

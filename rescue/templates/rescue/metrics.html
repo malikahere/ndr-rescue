@@ -2,25 +2,29 @@
 {% block title %}Metrics{% endblock %}
 {% block main %}
 <h1>Metrics</h1>
-<p class="muted">Rescued means the customer confirmed a new slot, a corrected address or online payment, and the TMS has it. The sandbox does not report final delivery.</p>
+<p class="muted">Rescued means a new delivery is booked in the TMS and has not failed again. Each shipment counts once. The sandbox does not report final delivery, so this is not yet a delivered rate.</p>
 {% include "rescue/_filters.html" %}
-<div class="tiles">
-  <div class="tile main"><span class="muted small">Rescued</span><b>{{ m.rescued_pct }}%</b><span class="small">{{ m.rescued }} shipments</span></div>
+{% if m.simulated %}<p class="note">{{ m.simulated }} of these {{ m.contacted }} customers are played back from the sample conversations: they always answer, and at once. Do not read their rescue rate or time to resolve as a forecast.</p>
+{% endif %}<div class="tiles">
+  <div class="tile main"><span class="muted small">Rescued</span><b>{{ m.rescued_pct }}%</b><span class="small">{{ m.rescued }} of {{ m.contacted }} shipments</span></div>
   <div class="tile"><span class="muted small">Contacted</span><b>{{ m.contacted }}</b><span class="small muted">{{ m.replied_pct }}% replied</span></div>
   <div class="tile"><span class="muted small">Resolved</span><b>{{ m.resolved }}</b><span class="small muted">{{ m.resolved_pct }}%, {{ m.returned }} returns</span></div>
   <div class="tile"><span class="muted small">Median time to resolve</span><b>{% if m.median_minutes is None %}–{% else %}{{ m.median_minutes }} min{% endif %}</b><span class="small muted">target 120 min</span></div>
-  <div class="tile"><span class="muted small">Contacted within 30 min</span><b>{% if m.on_time.pct is None %}–{% else %}{{ m.on_time.pct }}%{% endif %}</b><span class="small muted">{{ m.on_time.count }} failures since go-live</span></div>
-  <div class="tile"><span class="muted small">Cost per rescue</span><b>{% if m.cost_per_rescue is None %}–{% else %}₹{{ m.cost_per_rescue }}{% endif %}</b><span class="small muted">limit ₹10</span></div>
+  <div class="tile"><span class="muted small">Contacted within 30 min</span><b>{% if on_time.pct is None %}–{% else %}{{ on_time.pct }}%{% endif %}</b><span class="small muted">{{ on_time.count }} failures since go-live</span></div>
+  <div class="tile"><span class="muted small">Cost per rescue</span><b>{% if m.cost_per_rescue is None %}–{% else %}₹{{ m.cost_per_rescue }}{% endif %}</b><span class="small muted">messages + LLM, limit ₹10</span></div>
 </div>
-<p class="muted small">Simulated customers answer instantly, so time to resolve only means something for the live feed. Pick a source above.</p>
+<div class="card scroll"><h2>By source</h2>{% include "rescue/_breakdown.html" with rows=by_source %}</div>
 <div class="split">
   <div class="card scroll"><h2>By failure reason</h2>{% include "rescue/_breakdown.html" with rows=by_reason %}</div>
   <div class="card"><h2>Cost and reliability</h2>
+    <p class="muted small">Cost counts messages and LLM calls. Desk time is not included.</p>
     <dl class="facts">
       <dt>Messages sent</dt><dd>{{ m.cost.messages }}, ₹{{ m.cost.whatsapp }}</dd>
       <dt>LLM calls</dt><dd>{{ m.cost.llm_calls }}, ₹{{ m.cost.llm }}</dd>
       <dt>TMS writes done</dt><dd>{{ m.writes_done }} of {{ m.writes }}{% if m.writes_pending %}, {{ m.writes_pending }} waiting for the TMS{% endif %}</dd>
-      <dt>Lost responses recovered</dt><dd>{{ m.duplicates_avoided }} (each could have been a double booking)</dd>
+      <dt>Lost responses recovered</dt><dd>{{ m.lost_responses }} (a blind retry could have booked twice)</dd>
+      <dt>Address or payment fixed, no slot yet</dt><dd>{{ m.half_way }}</dd>
+      <dt>On a second failure or later</dt><dd>{{ m.failed_again }}</dd>
       <dt>Waiting for a person</dt><dd>{{ m.needs_human }}</dd>
       <dt>Opted out</dt><dd>{{ m.opted_out }}</dd>
       <dt>Say nobody came</dt><dd>{{ m.no_attempt }}</dd>

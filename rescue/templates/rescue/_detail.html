@@ -1,3 +1,4 @@
+<span id="state" data-state="{{ c.status }}|{{ c.needs_human }}|{{ c.assigned_to_id }}" hidden></span>
 <div class="split">
   <div class="thread" style="max-height:640px">
     {% for m in thread %}<div class="bubble {% if m.author == 'customer' %}left{% else %}right{% endif %} {{ m.author }}">{{ m.text }}<time>{{ m.get_author_display }} · {{ m.created_at|date:"j M, H:i" }}</time></div>
@@ -8,6 +9,7 @@
       <dl class="facts">
         <dt>Conversation</dt><dd><span class="chip {{ c.status }}">{{ c.get_status_display }}</span> {{ c.get_outcome_display }}</dd>
         <dt>Failed because</dt><dd>{{ s.reason_label }}{% if s.courier_remark %} <span class="muted">({{ s.courier_remark }})</span>{% endif %}, attempt {{ s.attempt_no }}</dd>
+        <dt>Customer's link</dt><dd><a href="{% url 'chat' c.pk %}" target="_blank" rel="noopener">Open the chat as the customer sees it</a></dd>
         <dt>TMS status</dt><dd>{{ s.tms_status }}</dd>
         <dt>Next attempt</dt><dd>{% if s.next_attempt_date %}{{ s.next_attempt_date|date:"l j M" }}, {{ s.next_attempt_slot }}{% else %}none{% endif %}</dd>
         <dt>Order</dt><dd>{{ s.brand }} {{ s.item }}, ₹{{ s.cod_amount }} {{ s.payment_mode }}</dd>
@@ -18,9 +20,11 @@
     <div class="card"><h2>Timeline</h2>
       <ul class="timeline">
         <li><b>Delivery failed</b> <span class="muted small">{{ s.attempted_at|date:"j M, H:i" }}</span><div class="small">{{ s.reason_label }}</div></li>
-        {% for e in events %}<li><b>{{ e.kind }}</b> <span class="muted small">{{ e.created_at|date:"j M, H:i:s" }} · {{ e.actor }}</span><div class="small">{{ e.detail }}</div></li>{% endfor %}
+        {% for e in events %}<li><b>{{ e.label }}</b> <span class="muted small">{{ e.created_at|date:"j M, H:i:s" }} · {{ e.actor }}</span><div class="small">{{ e.detail }}</div></li>{% endfor %}
       </ul>
     </div>
+    {% if tms_events %}<div class="card"><h2>What the TMS recorded</h2>
+      <ul class="timeline">{% for t in tms_events %}<li><b>{{ t.event }}</b> <span class="muted small">{{ t.at|date:"j M, H:i" }}</span><div class="small">{{ t.detail }}</div></li>{% endfor %}</ul></div>{% endif %}
     {% if writes %}<div class="card scroll"><h2>TMS writes</h2>
       <table class="small"><thead><tr><th>Write</th><th>Status</th><th class="num">Tries</th><th>Confirmed by</th></tr></thead><tbody>
       {% for w in writes %}<tr><td>{{ w.action }}<div class="muted" style="overflow-wrap:anywhere">{{ w.idempotency_key }}</div></td><td><span class="chip {{ w.status }}">{{ w.status }}</span> {{ w.error_code }}</td><td class="num">{{ w.attempts }}</td><td>{{ w.confirmed_by|default:"–" }}</td></tr>{% endfor %}
