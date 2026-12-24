@@ -27,7 +27,8 @@ ENGLISH = set(
     where why how much stop never any someone home house available okay fine thanks sorry missed call day""".split()
 )
 # Words that say nothing about the language: keep talking in whatever we were using.
-NEUTRAL = set("ok okay okey k kk yes no stop y n done sure hi hello hey correct right confirm thanks ty discount refund cancel".split())
+ADDRESS_WORDS = "address flat house no number street road lane cross main near opposite behind next to block sector phase floor tower nagar colony apartment apartments society landmark pincode pin temple school hospital bank park station bus stop shop store gate metro mall market the and"
+NEUTRAL = set((ADDRESS_WORDS + " online upi cod link parcel order delivery ok okay okey k kk yes no stop y n done sure hi hello hey correct right confirm thanks ty discount refund cancel").split())
 
 
 def detect(text, current):

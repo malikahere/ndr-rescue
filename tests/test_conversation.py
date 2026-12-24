@@ -141,3 +141,69 @@ class SilenceTests(RescueTestCase):
         before = conversation.messages.count()
         self.run_worker(300)
         self.assertEqual(conversation.messages.count(), before)
+
+
+class ConsentInContextTests(RescueTestCase):
+    ADDRESS = "Flat 302, Green Heights, Baner Road, near D-Mart, 411045"
+
+    def test_waiting_for_the_family_writes_nothing(self):
+        conversation, replies = self.talk("tomorrow evening", "ok let me ask my wife and confirm")
+        self.assertEqual(self.booked(), 0)
+        self.assertIn("Nothing is booked yet", replies[-1])
+        orchestrator.receive(conversation.pk, "yes she is fine with it")
+        self.assertEqual(self.booked(), 1)
+
+    def test_yes_with_a_wish_reaches_the_courier(self):
+        self.talk("tomorrow evening", "yes but call me before coming")
+        self.assertIn("call before delivery", self.tms.notes[-1])
+
+    def test_yes_after_what_should_i_correct_does_not_save_the_old_address(self):
+        conversation, replies = self.talk(self.ADDRESS, "no, that is wrong", "yes", reason="ADDRESS_ISSUE")
+        self.assertEqual(self.tms.events("DLVT1", "ADDRESS_UPDATED"), [])
+        self.assertIn("Flat 302", replies[-1])
+
+    def test_correcting_one_number(self):
+        self.talk(self.ADDRESS, "no, 302 is wrong, it is 203", "yes", reason="ADDRESS_ISSUE")
+        self.assertEqual(self.state()["address"]["line1"], "Flat 203, Green Heights, Baner Road")
+
+    def test_a_question_at_the_confirm_step_is_answered_not_taken_as_yes(self):
+        _, replies = self.talk("tomorrow evening", "ok who is this?")
+        self.assertEqual(self.booked(), 0)
+        self.assertIn("This is Dellivery", replies[-1])
+
+    def test_an_address_failure_is_not_solved_by_a_time_alone(self):
+        _, replies = self.talk("come tomorrow evening", reason="ADDRESS_ISSUE")
+        self.assertIn("pincode", replies[-1])
+        self.assertEqual(self.booked(), 0)
+
+    def test_old_address_is_right_after_all(self):
+        self.talk("come tomorrow evening", "address is correct", "yes", reason="ADDRESS_ISSUE")
+        self.assertEqual(self.booked(), 1)
+
+    def test_three_rounds_without_progress_get_a_person(self):
+        conversation, _ = self.talk("qwer", "zxcv", "asdf")
+        self.assertTrue(conversation.needs_human)
+
+
+class LifeAfterBookingTests(RescueTestCase):
+    def test_a_second_failure_is_contacted_again_and_not_counted_as_rescued(self):
+        first, _ = self.talk("tomorrow evening", "yes")
+        later = MONDAY + timedelta(days=2)
+        with clock.freeze(later):
+            self.tms.fail_again("DLVT1")
+            worker.poll_feed()
+            worker.open_conversations()
+        first.refresh_from_db()
+        self.assertTrue(first.failed_again)
+        self.assertEqual(Conversation.objects.count(), 2)
+
+    def test_already_booked_shipment_is_not_asked_to_book(self):
+        shipment = self.shipment()
+        self.tms._apply(self.state(), "reattempt", {"date": "2026-12-22", "slot": "evening"})
+        text = orchestrator.start(shipment).messages.get().text
+        self.assertIn("booked tomorrow", text)
+
+    def test_wanting_a_returned_parcel_back_needs_a_person(self):
+        conversation, _ = self.talk("I don't want it", "yes", "sorry, please bring it tomorrow evening")
+        self.assertTrue(conversation.needs_human)
+        self.assertEqual(self.booked(), 0)

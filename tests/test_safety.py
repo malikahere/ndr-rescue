@@ -1,5 +1,6 @@
 """PII, promises, opt-out."""
 import logging
+import sys
 from types import SimpleNamespace
 from unittest import mock
 
@@ -83,9 +84,13 @@ class MaskingTests(RescueTestCase):
         self.assertEqual(masking.mask("DLV0865100000 booked 2026-12-25"), "DLV0865100000 booked 2026-12-25")
 
     def test_log_lines_are_masked(self):
-        record = logging.LogRecord("x", 20, "f", 1, "customer %s", ("9876543210",), None)
-        masking.MaskPiiFilter().filter(record)
-        self.assertEqual(record.getMessage(), "customer [PHONE]")
+        try:
+            raise ValueError("bad row for 9876543210")
+        except ValueError:
+            record = logging.LogRecord("x", 20, "f", 1, "customer %s", ("9812345678",), sys.exc_info())
+        line = masking.MaskingFormatter("%(message)s").format(record)
+        self.assertIn("customer [PHONE]", line)
+        self.assertIn("bad row for [PHONE]", line)  # tracebacks too
 
     def test_timeline_holds_no_address(self):
         conversation, _ = self.talk("Flat 9, Rose Villa, FC Road, near Vaishali hotel, 411021", "yes")
@@ -113,10 +118,9 @@ class LlmTests(RescueTestCase):
         with self.settings(ANTHROPIC_API_KEY="test"), self.fake_client('{"intent":"deliver","day_offset":1,"slot":"evening"}'):
             _, said = self.talk("tomorrow evening", awb="DLVT1", phone="9000000001")
             self.assertEqual(self.sent, [])
-            _, said = self.talk("Asha speaking, ring 9876543210 zyx qwv", awb="DLVT2", phone="9000000002")
+            _, said = self.talk("Asha zyx qwv 98 vbn", awb="DLVT2", phone="9000000002")
         self.assertIn("Is that correct", said[-1])
         prompt = self.sent[0]["messages"][0]["content"]
-        self.assertNotIn("9876543210", prompt)
         self.assertNotIn("Asha", prompt)
         self.assertEqual(LlmCall.objects.get().prompt, prompt)
         self.assertGreater(LlmCall.objects.get().cost_inr, 0)
@@ -124,6 +128,7 @@ class LlmTests(RescueTestCase):
     def test_address_text_is_never_sent(self):
         with self.settings(ANTHROPIC_API_KEY="test"), self.fake_client('{"intent":"off_topic","day_offset":null,"slot":null}'):
             self.talk("my address is wrong", "Rose Villa behind the old mill", "zxcv qwer", reason="ADDRESS_ISSUE")
+            self.talk("zyx Koramangala nagar", "zyx 9876543210", awb="DLVT9")  # nor when we did not ask for one
         self.assertEqual(self.sent, [])
 
     def test_bad_answers_fall_back_to_a_question(self):

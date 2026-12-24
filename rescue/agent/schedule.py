@@ -54,13 +54,13 @@ SLOT_WORDS = {
     ),
     "afternoon": words(
         r"after\s?noon|aftrnoon|aftn|noon|lunch(?: ?time)?|dopahar|dopeh[ae]r|dophar|dupahar|dopahr|दोपहर|दुपहर"
-        r"|மதியம்|மதியத்துக்கு|மதியத்தில்|மத்தியானம்|மதியானம்|பிற்பகல்|பகல்|madh?i?yam|mathiyam|mathiyanam|madhyanam|madhiyanam"
+        r"|மதியம்|மதியமா|லஞ்ச்\S*|மத்தியானமா|மதியத்துக்கு|மதியத்தில்|மத்தியானம்|மதியானம்|பிற்பகல்|பகல்|madh?i?yam|mathiyam|mathiyanam|madhyanam|madhiyanam"
     ),
     "evening": words(
         r"evening|evng|evnin?g?|eve|evening-ish|night|nite|tonight|after (?:office|work)|office ke baad|shaa?m|shaam|sanjh|saanjh|raat"
         r"|शाम|सायं|रात|ऑफिस के बाद"
-        r"|மாலை(?:யில்|ல|க்கு|யிலே|யில)?|சாயங்காலம்|சாயந்திரம்|சாயந்தரம்|சாயங்காலமா|இரவு|ராத்திரி|நைட்|ஈவ்னிங்"
-        r"|ma+la+i(?:la|yil|yila)?|sa+y+a?ng?ka+lam|sa+yangalam|sayantharam|saayandhiram|rathiri|night la"
+        r"|மாலை(?:யில்|ல|க்கு|யிலே|யில)?|சாயங்காலம்|சாயந்திரம்|சாயந்தரம்|சாயங்காலமா|சாயங்கலம்|சாயந்திரமா|சாயந்தரமா|ஈவினிங்|மாலையா|இரவு|ராத்திரி|நைட்|ஈவ்னிங்"
+        r"|ma+la+i(?:la|yil|yila)?|sa+y+a?ng?ka+lam|sa+yangalam|sayantharam|sa+ya+nga+la+m|saya+nth?i?ra?m|sayandram|evening la|saayandhiram|rathiri|night la"
     ),
 }
 ANYTIME = words(
@@ -71,7 +71,7 @@ ASAP = words(
     r"|जल्दी से जल्दी|जल्द से जल्द|अभी (?:भेज\S*|ला\S*)|சீக்கிரம்(?:ா)?|உடனே|உடனடியாக|seekiram|udane"
 )
 TOO_FAR = words(
-    r"next (?:week|month)|after (?:a|one|1) (?:week|month)|week(?:s)? later|agle (?:hafte|hafta|week|mahine)|ek hafte (?:baad|ke baad)|(?:week|hafte) baad"
+    r"(?<!delayed )(?<!late )by (?:a|one|1) week|next (?:week|month)|after (?:a|one|1) (?:week|month)|week(?:s)? later|agle (?:hafte|hafta|week|mahine)|ek hafte (?:baad|ke baad)|(?:week|hafte) baad"
     r"|अगले (?:हफ्ते|हफ़्ते|सप्ताह|महीने)|(?:एक )?(?:हफ्ते|हफ़्ते) बाद|அடுத்த (?:வாரம்|மாதம்)|ஒரு வாரம் (?:கழித்து|கழிச்சு)|adutha vaaram"
 )
 
@@ -84,7 +84,7 @@ NUMBER_WORDS = {
     "एक": 1, "दो": 2, "तीन": 3, "चार": 4, "पाँच": 5, "पांच": 5, "छह": 6, "छः": 6, "छे": 6, "सात": 7, "आठ": 8, "नौ": 9,
     "दस": 10, "ग्यारह": 11, "बारह": 12,
     "ஒரு": 1, "ஒன்று": 1, "ஒன்னு": 1, "இரண்டு": 2, "ரெண்டு": 2, "இரண்டாவது": 2, "மூன்று": 3, "மூணு": 3, "நான்கு": 4, "நாலு": 4,
-    "ஐந்து": 5, "அஞ்சு": 5, "ஆறு": 6, "ஏழு": 7, "எட்டு": 8, "ஒன்பது": 9, "ஒம்பது": 9, "பத்து": 10, "பதினொன்று": 11,
+    "ஐந்து": 5, "அஞ்சு": 5, "அஞ்சரை": 5, "ஆறரை": 6, "நாலரை": 4, "மூணரை": 3, "பத்தரை": 10, "डेढ़": 1, "ढाई": 2, "dedh": 1, "dhai": 2, "ஆறு": 6, "ஏழு": 7, "எட்டு": 8, "ஒன்பது": 9, "ஒம்பது": 9, "பத்து": 10, "பதினொன்று": 11,
     "பதினொரு": 11, "பதினோரு": 11, "பன்னிரண்டு": 12, "பன்னெண்டு": 12,
     "rendu": 2, "moonu": 3, "naalu": 4, "anju": 5, "aaru": 6, "ezhu": 7, "ettu": 8, "ombadhu": 9, "pathu": 10,
 }
@@ -106,7 +106,7 @@ CLOCK = re.compile(
 )
 _TO = r"\s*(?:-|–|to|till|se|and|n|से|முதல்|லிருந்து|டு)\s*"
 CLOCK_RANGE = re.compile(
-    rf"(?P<open>{L}(?:between|btwn|b/w|betw|from){R}\s*)?{L}(\d{{1,2}}){_MIN}\s*(?:[ap]m)?{_TO}(\d{{1,2}}){_MIN}"
+    rf"(?P<open>{L}(?:between|btwn|b/w|betw|from){R}\s*)?{L}{_NUM}{_MIN}\s*(?:[ap]m)?{_TO}{_NUM}{_MIN}"
     rf"\s*(?P<unit>[ap]\.?m|baje|बजे|மணி|o'?clock|ke bee?ch|ke darmiyan|के बीच|க்குள்)?", re.I
 )
 BEFORE = re.compile(r"before|by|till|until|pehle|पहले|முன்|munnadi|க்குள்", re.I)
@@ -123,13 +123,14 @@ DATES = [
 ]
 
 # "not tomorrow" (before) and "kal nahi" (after)
-NOT_BEFORE = re.compile(r"(?:\bnot|\bno|\bexcept|\binstead of|\bcan'?t(?: do)?|\bavoid|\bskip|\brather than|\bnahi)\s*(?:on|in|the|this|for|possible|available|free|around|be|at home|home)?\s*(?:on\s+|the\s+)?$", re.I)
+NOT_BEFORE = re.compile(r"(?:\bnot|\bno|\bexcept|\binstead of|\bcan'?t(?: do)?|\bavoid|\bskip|\brather than)\s*(?:on|in|the|this|for|possible|available|free|around|be|at home|home)?\s*(?:on\s+|the\s+)?$", re.I)
 UNTIL_BEFORE = re.compile(r"\b(?:till|until|upto|up to)\s*$", re.I)
 UNTIL_AFTER = re.compile(r"^\s*(?:night|evening|raat|shaam|रात|शाम)?\s*(?:tak|तक|வரை\S*|varaikum)(?!\S)", re.I)
+DELIVER_BY = re.compile(r"^\W*(?:subah|dopahar|shaam|raat|सुबह|दोपहर|शाम|रात|காலை|மதியம்|மாலை)?\s*(?:tak|तक|வரை\S*)?\s*(?:bhej|de\b|do\b|dena|la\b|deliver|pahu|mil|भेज|दे|ला|डिलीवर|पहुँ|पहुं|मिल)", re.I)
 LIST_GLUE = re.compile(r"\s*(?:or|and|nor|ya|aur|/|या|और|அல்லது)\s*", re.I)
 NOT_AFTER = re.compile(
     r"^\s*(?:ko|ke|mein|me|to|toh|ku|la|को|तो|में|के दिन|is|will|i am|i'm|i|im|main|mai|मैं|நான்|naan)?\s*(?:am|i|main|मैं)?\s*"
-    r"(?:(?:to |toh |तो )?(?:meeting|busy|office|kaam|bahar|baahar|बाहर|काम|मीटिंग|ऑफिस|மீட்டிங்|வேலை|வெளிய)|nahi|nhi|nahin|nai|mat|not|won'?t|wont|can'?t|cant|cannot|busy|no\b|out of|नहीं|नही|मत|வேண்டாம்|வேணாம்|முடியாது|முடியல|இல்ல|இருக்க மாட்ட|வீட்ல இருக்க மாட்ட|venam|vendam|mudiyathu|illa)",
+    r"(?:(?:to |toh |तो )?(?:meeting|busy|office|kaam|bahar|baahar|बाहर|काम|मीटिंग|ऑफिस|மீட்டிங்|வேலை|வெளிய)|nahi|nhi|nahin|nai|mat|not|won'?t|wont|can'?t|cant|cannot|busy|no\b|out of|नहीं|नही|मत|mushkil|difficult|not possible|मुश्किल|கஷ்டம்|வேண்டாம்|வேணாம்|முடியாது|முடியல|இல்ல|இருக்க மாட்ட|வீட்ல இருக்க மாட்ட|venam|vendam|mudiyathu|illa)",
     re.I,
 )
 # A past-tense marker cancels the day words before it: "kal ghar pe nahi tha" is yesterday.
@@ -139,6 +140,17 @@ PAST = words(
     r"|irundhen|irunthen|poirundhen|poiten|varala|varalai"
 )
 PAST_EN = re.compile(r"\b(?:was|were|wasn'?t|weren'?t|missed|didn'?t|did not|came|had)\b[^,.;]*$", re.I)
+
+
+NEXT_DAY = re.compile(r"\b(?:uske|us ke) (?:agle|baad wale) din\b|\bthe (?:next day|day after that)\b|उसके (?:अगले|बाद वाले) दिन|அதுக்கு அடுத்த நாள்|அடுத்த நாள்", re.I)
+
+
+_SPOKEN_DATES = {
+    "ikkis": 21, "bais": 22, "baees": 22, "teis": 23, "tees": 30, "chaubis": 24, "chobis": 24, "pachis": 25, "pachees": 25, "chabbis": 26, "sattais": 27,
+    "atthais": 28, "untis": 29, "ikattis": 31, "इक्कीस": 21, "बाईस": 22, "बाइस": 22, "तेईस": 23, "तेइस": 23, "चौबीस": 24, "पच्चीस": 25, "छब्बीस": 26,
+    "सत्ताईस": 27, "अट्ठाईस": 28, "उनतीस": 29, "तीस": 30, "इकतीस": 31,
+}
+SPOKEN_DATE = re.compile(rf"{L}({'|'.join(_SPOKEN_DATES)})(?=\s*(?:tareekh|tarikh|tareek|dec|jan|तारीख|दिसं|दिसम्|जनवरी))", re.I)
 
 
 class DayInfo:
@@ -162,12 +174,18 @@ def read(text, today=None):
     today = today or now.date()
     info = DayInfo()
     text = re.sub(r"\bgood (?:morning|afternoon|evening|night)\b|\bsuprabhat\b|காலை வணக்கம்|शुभ (?:प्रभात|संध्या)", " ", text, flags=re.I)
+    text = re.sub(rf"{L}(?:half past|quarter past|saadhe|sadhe|sava|साढ़े|साढे|सवा)\s+", "at ", text, flags=re.I)
+    text = re.sub(rf"{L}(?:quarter to|paune|पौने)\s+", "before ", text, flags=re.I)
+    text = SPOKEN_DATE.sub(lambda m: str(_SPOKEN_DATES[m[1].lower()]), text)
     mentions = _day_mentions(text, today)
     kept = [m for m in mentions if not _cancelled(text, m, mentions)]
     if kept:
         info.day = kept[-1][2]
         if len(kept) > 1 and re.search(rf"{L}(?:or|ya|या|அல்லது|illana|இல்லனா|இல்லைனா){R}", text[kept[0][1]:kept[-1][0]], re.I):
             info.day = kept[0][2]  # "tomorrow or day after": take the sooner one and read it back
+
+    elif mentions and NEXT_DAY.search(text):  # "not today or tomorrow, the day after that"
+        info.day = mentions[-1][2] + timedelta(days=1)
 
     slots = _slot_mentions(text)
     dropped_days = [m for m in mentions if m not in kept]
@@ -267,9 +285,9 @@ def _clock_mentions(text):
 def _slot_from_range(text):
     """"10-12 baje", "4 to 6 pm": the start of the window decides."""
     m = next((m for m in CLOCK_RANGE.finditer(text) if m["open"] or m["unit"]), None)
-    if not m or not (1 <= int(m[2]) <= 23 and 1 <= int(m[3]) <= 23):
+    start, end = (_number(m[2]), _number(m[3])) if m else (0, 0)
+    if not (1 <= start <= 23 and 1 <= end <= 23):
         return None
-    start, end = int(m[2]), int(m[3])
     if start < 8 or ((m["unit"] or "").lower().startswith("p") and start < end):
         start += 12 if start < 12 else 0
     return m.start(), m.end(), "morning" if start < 12 else "afternoon" if start < 16 else "evening"
@@ -278,7 +296,7 @@ def _slot_from_range(text):
 def _slot_from_clock(m):
     pre, post, unit, ampm = m["pre"] or "", m["post"] or "", m["unit"] or "", m["ampm"] or ""
     before, after = bool(BEFORE.search(pre + post + unit)), bool(AFTER.search(pre + post))
-    if not (ampm or unit or before or after):
+    if not (ampm or unit or before or after or re.match(r"at\b", pre, re.I)):
         return None  # a bare number is a house number, not a time
     if not (ampm or unit or pre or m.group(2).isdigit()):
         return None  # "call kar do baad mein": here "do" is not two o'clock
@@ -316,7 +334,14 @@ def _cancelled(text, mention, mentions):
         return True
     if day == ist_now().date() and PAST_EN.search(text[:start]) and len(mentions) == 1 and re.search(r"today", text[start:end], re.I):
         return not re.search(r"\b(?:but|so|please|deliver|send|come)\b", text[:start], re.I)
-    if _negated(text, start, end) or UNTIL_BEFORE.search(text[:start]) or UNTIL_AFTER.match(text[end:]):
+    if _negated(text, start, end):
+        return True
+    # "Wednesday tak bahar hoon" rules the day out, "kal tak bhej do" asks for it
+    if (UNTIL_BEFORE.search(text[:start]) or UNTIL_AFTER.match(text[end:])) and not DELIVER_BY.search(text[end:]):
+        return True
+    # "aaj aur kal nahi": so does a "nahi" at its end
+    following = [m for m in mentions if m[0] >= end]
+    if following and LIST_GLUE.fullmatch(text[end:following[0][0]]) and NOT_AFTER.match(text[following[0][1]:]):
         return True
     # "not free tue or wed": the "not" covers the whole list
     previous = [m for m in mentions if m[1] <= start]

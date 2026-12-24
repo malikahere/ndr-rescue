@@ -30,14 +30,20 @@ def _mask(text, names):
     return text
 
 
+_SPELLED = (
+    "zero|oh|one|two|three|four|five|six|seven|eight|nine|double|triple|shunya|ek|do|teen|char|chaar|paanch|panch|chhe|che|saat|aath|nau"
+    "|शून्य|एक|दो|तीन|चार|पाँच|पांच|छह|छः|सात|आठ|नौ|டபுள்|ஒன்று|ஒன்னு|இரண்டு|ரெண்டு|மூன்று|மூணு|நான்கு|நாலு|ஐந்து|அஞ்சு|ஆறு|ஏழு|எட்டு|ஒன்பது|பூஜ்யம்"
+)
+SPELLED_NUMBER = re.compile(rf"(?<!\S)(?:(?:{_SPELLED})[\s,-]+){{3,}}(?:{_SPELLED})(?!\S)", re.I)
+
+
 def mask_for_llm(text, names=()):
-    return LONG_NUMBER.sub("[NUMBER]", mask(text, names))
+    """Stricter than the log mask: a phone number dictated in words counts too."""
+    return SPELLED_NUMBER.sub("[NUMBER]", LONG_NUMBER.sub("[NUMBER]", mask(text, names)))
 
 
-class MaskPiiFilter(logging.Filter):
-    """Last line of defence: every log line is masked, whoever wrote it."""
+class MaskingFormatter(logging.Formatter):
+    """Last line of defence: every log line is masked, whoever wrote it, tracebacks included."""
 
-    def filter(self, record):
-        message = record.getMessage()
-        record.msg, record.args = mask(message), ()
-        return True
+    def format(self, record):
+        return mask(super().format(record))

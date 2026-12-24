@@ -147,10 +147,9 @@ USD_INR = float(env("USD_INR", "90"))
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
-    "filters": {"mask_pii": {"()": "rescue.agent.masking.MaskPiiFilter"}},
-    "formatters": {"plain": {"format": "%(asctime)s %(levelname)s %(name)s %(message)s"}},
+    "formatters": {"plain": {"()": "rescue.agent.masking.MaskingFormatter", "format": "%(asctime)s %(levelname)s %(name)s %(message)s"}},
     "handlers": {
-        "console": {"class": "logging.StreamHandler", "filters": ["mask_pii"], "formatter": "plain"}
+        "console": {"class": "logging.StreamHandler", "formatter": "plain"}
     },
     "root": {"handlers": ["console"], "level": env("LOG_LEVEL", "INFO")},
 }
