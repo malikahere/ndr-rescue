@@ -14,6 +14,8 @@ from django.core.management.base import BaseCommand
 from django.db import connection
 from django.test import override_settings
 
+from rescue.models import Conversation
+from rescue.services import metrics
 from rescue.simulation import scoring
 from rescue.simulation.fake_tms import FakeTms
 
@@ -44,7 +46,12 @@ class Command(BaseCommand):
                 run = scoring.play(case, fake, index)
                 run["problem"] = scoring.judge(run)
                 runs.append(run)
+            numbers = metrics.summary(Conversation.objects.all())
         self.report(runs, options)
+        cost = numbers["cost"]
+        self.stdout.write(
+            f"\ncost: {cost['messages']} messages Rs {cost['whatsapp']} + {cost['llm_calls']} LLM calls Rs {cost['llm']}, "
+            f"{numbers['rescued']} deliveries booked = Rs {numbers['cost_per_rescue']} per rescue (failed and silent chats included)")
 
     def report(self, runs, options):
         if options["failures"]:

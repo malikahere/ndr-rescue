@@ -31,7 +31,7 @@ What the 2,000 events show: not reachable 38%, address problem 23%, asked for la
 | Cost per rescue | not measured | under ₹10 | Console: messages + LLM |
 | Double bookings, broken promises, messages after STOP | happened | 0 | Alerts, not averages |
 
-**A limit we should say out loud:** the sandbox never reports "delivered". The console's *rescued* means the customer confirmed a way forward and the TMS has it. It is a leading indicator. The first two rows need the TMS team to share final statuses.
+**A limit we should say out loud:** the sandbox never reports "delivered". The console's *rescued* means a new delivery is booked and has not failed again. It is a leading indicator. The first two rows need the TMS team to share final statuses.
 
 ## In scope for five days
 
