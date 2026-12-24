@@ -8,7 +8,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 from ..agent import schedule
 from ..models import ACTIONS, LANGUAGES, REASONS, BrandConfig, Conversation, LlmCall, WriteBack
-from ..services import metrics, orchestrator
+from ..services import lease, metrics, orchestrator
 
 lead_only = user_passes_test(lambda user: user.is_staff)
 
@@ -91,7 +91,7 @@ def conversation_action(request, conversation_id):
             orchestrator.desk_message(conversation_id, request.user, post["text"].strip())
         elif action in ("reattempt", "address", "prepaid", "rto"):
             _desk_write(request, conversation_id, action)
-    except (PermissionError, TimeoutError, ValueError) as exc:
+    except (PermissionError, lease.Busy, ValueError) as exc:
         messages.error(request, str(exc))
     return redirect("conversation", conversation_id)
 

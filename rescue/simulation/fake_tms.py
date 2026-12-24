@@ -24,7 +24,7 @@ class FakeTms:
         self.random = random.Random(seed)
         self.shipments, self.ndrs, self.keys = {}, [], {}
         self.script = []  # forced outcomes for the next writes: "fail", "lose", "ok", "429"
-        self.requests = []
+        self.requests, self.notes = [], []
 
     def add(self, awb, reason="CUSTOMER_NOT_REACHABLE", language=None, city="Pune", brand="boAt", name="Asha Rao",
             phone="9812345678", amount=799, attempted_at=None):
@@ -41,6 +41,12 @@ class FakeTms:
             "payment_link": None, "opted_out": False, "timeline": [{"event": "DELIVERY_FAILED", "detail": reason}],
         }
         return ndr
+
+    def fail_again(self, awb):
+        """The booked re-attempt failed too: the same parcel comes back as a new NDR."""
+        old = next(n for n in self.ndrs if n["awb"] == awb)
+        self.ndrs.append({**old, "ndr_id": old["ndr_id"] + "-2", "attempt_no": old["attempt_no"] + 1, "attempted_at": clock.now().isoformat()})
+        self.shipments[awb].update(status="NDR", next_attempt=None)
 
     def events(self, awb, name):
         return [e for e in self.shipments[awb]["timeline"] if e["event"] == name]
@@ -104,6 +110,7 @@ class FakeTms:
             if body["slot"] not in ("morning", "afternoon", "evening"):
                 return "BAD_SLOT"
             shipment.update(status="REATTEMPT_SCHEDULED", next_attempt={"date": body["date"], "slot": body["slot"]})
+            self.notes.append(body.get("note", ""))
             log({"event": "REATTEMPT_SCHEDULED", "detail": f"{body['date']} {body['slot']}"})
         elif action == "address":
             if len(body["pincode"]) != 6:

@@ -1,17 +1,17 @@
 """Exactly-once writes to a TMS that drops responses.
 
-Three layers, each enough on its own for the common case:
+The outbox rows of a shipment are planned and sent under its lease, oldest first, and a newer decision
+cancels an older one that is still waiting. Three layers, each enough on its own for the common case:
 1. Outbox: the WriteBack row (with its Idempotency-Key) is committed before the first HTTP call.
 2. Same key on every retry, so the TMS replays instead of booking again.
 3. Read-back: after an ambiguous failure we re-read the shipment first. If the change is already
    there we stop, and never send the write a second time.
 """
-import hashlib
-import json
 import logging
+import uuid
 from datetime import date, timedelta
 
-from django.db import IntegrityError, transaction
+from django.db import transaction
 
 from .. import clock
 from ..models import WriteBack
@@ -39,33 +39,63 @@ EVENTS = {
 }
 
 
-def request(shipment, action, payload, conversation=None, requested_by="agent"):
-    """Create the outbox row, or return the existing one if this exact change is already in place."""
-    same_group = [a for a, group in GROUPS.items() if group == GROUPS[action]]
-    history = shipment.writebacks.filter(action__in=same_group).exclude(status=WriteBack.FAILED)
-    last = history.last()
-    if last and last.action == action and _essence(last) == _essence_of(action, payload):
+def plan(shipment, steps, conversation=None, requested_by="agent"):
+    """Write the outbox rows for one decision, e.g. [("address", {...}), ("reattempt", {...})].
+    Must run under the shipment's lease. Nothing is sent yet; call run() next."""
+    batch, rows = uuid.uuid4().hex, []
+    with transaction.atomic():
+        for action, payload in steps:
+            rows.append(_plan_one(shipment, action, payload, conversation, requested_by, batch))
+    return rows
+
+
+def _plan_one(shipment, action, payload, conversation, requested_by, batch):
+    group = shipment.writebacks.filter(action__in=[a for a, g in GROUPS.items() if g == GROUPS[action]])
+    last = group.exclude(status__in=[WriteBack.FAILED, WriteBack.SUPERSEDED]).last()
+    same_as_last = last and last.action == action and _essence(last.payload) == _essence(payload)
+    # Trust "we already did this" only while the TMS still shows it; someone else may have changed it.
+    in_place = matches(_mirrored(shipment), action, payload) if action != "opt_out" else same_as_last
+    if same_as_last and (last.status == WriteBack.PENDING or in_place):
         timeline.record(shipment, "DUPLICATE_SKIPPED", f"{action} already requested", conversation, requested_by)
         return last
-    digest = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()[:12]
-    key = f"ndr-rescue:{shipment.awb}:{action}:{shipment.writebacks.count() + 1}:{digest}"
-    try:
-        with transaction.atomic():
-            return WriteBack.objects.create(
-                shipment=shipment, conversation=conversation, action=action, payload=payload,
-                idempotency_key=key, requested_by=requested_by,
-            )
-    except IntegrityError:  # two identical requests raced; the unique key let one through
-        return WriteBack.objects.get(idempotency_key=key)
+    # The customer changed their mind while an older write was waiting: the older one must never run.
+    cancelled = group.filter(status=WriteBack.PENDING).update(status=WriteBack.SUPERSEDED, finished_at=clock.now())
+    # A cancelled write may still have landed unseen, so after one we always write, never assume.
+    done = in_place and action != "opt_out" and not cancelled
+    row = WriteBack.objects.create(
+        shipment=shipment, conversation=conversation, action=action, payload=payload, batch=batch,
+        # The TMS remembers keys per tenant, so the key names the shipment. The random part makes every
+        # decision a new key, while all retries of this row share it.
+        idempotency_key=f"ndr-rescue:{shipment.awb}:{action}:{uuid.uuid4().hex}",
+        requested_by=requested_by,
+        **({"status": WriteBack.DONE, "confirmed_by": "already", "finished_at": clock.now()} if done else {}),
+    )
+    if done:
+        timeline.record(shipment, "DUPLICATE_SKIPPED", f"{action}: the TMS already shows this", conversation, requested_by)
+    return row
 
 
-def _essence(writeback):
-    return _essence_of(writeback.action, writeback.payload)
-
-
-def _essence_of(action, payload):
+def _essence(payload):
     """What makes two writes the same change. The courier note does not."""
     return {k: v for k, v in payload.items() if k not in ("note", "reason")}
+
+
+def run(shipment, background=False):
+    """Send this shipment's waiting writes, oldest first. Stops at the first one that cannot be settled:
+    a delivery must not be booked before the new address is in."""
+    failed = set()
+    for row in shipment.writebacks.filter(status=WriteBack.PENDING).order_by("id").select_related("conversation"):
+        if row.batch in failed:
+            continue
+        row.shipment = shipment  # share one object, so each step sees the previous step's mirror
+        execute(row, background)
+        if row.status == WriteBack.PENDING:
+            break
+        if row.status == WriteBack.FAILED:
+            failed.add(row.batch)
+            shipment.writebacks.filter(batch=row.batch, status=WriteBack.PENDING).update(
+                status=WriteBack.FAILED, error_code="EARLIER_STEP_FAILED", finished_at=clock.now()
+            )
 
 
 def execute(writeback, background=False):
@@ -84,7 +114,7 @@ def execute(writeback, background=False):
     while True:
         if ambiguous:
             state = _read_back(client, writeback, deadline)
-            if state:
+            if state and matches(state, writeback.action, writeback.payload):
                 return _finish(writeback, state, "readback")
         WriteBack.objects.filter(pk=writeback.pk).update(attempts=writeback.attempts + 1)
         writeback.attempts += 1
@@ -102,8 +132,10 @@ def execute(writeback, background=False):
         if response.data.get("awb") != shipment.awb:
             # Would mean the key collided with another shipment's. Never report that as success.
             return _fail(writeback, "WRONG_SHIPMENT_REPLAYED")
-        replayed = response.headers.get("Idempotent-Replay") == "true"
-        return _finish(writeback, response.data, "replay" if replayed else "response")
+        if response.headers.get("Idempotent-Replay") == "true":
+            # A replay shows the shipment as it was back then, so mirror a fresh read if we can get one.
+            return _finish(writeback, _read_back(client, writeback, deadline) or response.data, "replay")
+        return _finish(writeback, response.data, "response")
 
 
 def _read_back(client, writeback, deadline):
@@ -111,7 +143,17 @@ def _read_back(client, writeback, deadline):
         state = client.once("GET", f"/v1/shipments/{writeback.shipment.awb}", deadline).data
     except (TmsUnavailable, TmsError):
         return None  # still unknown; the idempotency key protects the retry
-    return state if matches(state, writeback.action, writeback.payload) else None
+    return state
+
+
+def _mirrored(shipment):
+    """Our last copy of the TMS state, in the TMS's own shape."""
+    day = shipment.next_attempt_date
+    return {
+        "status": shipment.tms_status, "payment_mode": shipment.payment_mode, "address": shipment.address,
+        "opted_out": shipment.opted_out,
+        "next_attempt": {"date": day.isoformat(), "slot": shipment.next_attempt_slot} if day else None,
+    }
 
 
 def matches(state, action, payload):
@@ -153,8 +195,8 @@ def _fail(writeback, code):
 
 
 def _park(writeback):
-    minutes = min(30, 2 ** min(writeback.attempts // 4, 5))
-    writeback.next_try_at = clock.now() + timedelta(minutes=minutes)
+    seconds = min(1800, 20 * 2 ** min(writeback.attempts // 3, 7))  # soon at first, then back off
+    writeback.next_try_at = clock.now() + timedelta(seconds=seconds)
     writeback.save(update_fields=["next_try_at"])
     timeline.record(
         writeback.shipment, "TMS_WRITE_PENDING", f"{writeback.action}: TMS unreachable, will retry",
@@ -182,8 +224,11 @@ def mirror(shipment, state):
     shipment.payment_link = state.get("payment_link") or shipment.payment_link
     shipment.next_attempt_date = date.fromisoformat(planned["date"]) if planned.get("date") else None
     shipment.next_attempt_slot = planned.get("slot", "")
-    shipment.opted_out = shipment.opted_out or bool(state.get("opted_out"))
+    shipment.opted_out = shipment.opted_out or bool(state.get("opted_out"))  # never back to False
     shipment.address = state.get("address") or shipment.address
     if "timeline" in state:
         shipment.tms_timeline = state["timeline"]
-    shipment.save()
+    shipment.save(update_fields=[  # only what the TMS told us: ingest may be updating the other columns
+        "tms_status", "payment_mode", "payment_link", "next_attempt_date", "next_attempt_slot", "opted_out",
+        "address", "tms_timeline",
+    ])

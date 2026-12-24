@@ -3,6 +3,7 @@ from datetime import datetime
 
 from .. import crypto
 from ..models import BrandConfig, Shipment
+from . import timeline
 
 
 def upsert(tenant, row):
@@ -31,9 +32,14 @@ def upsert(tenant, row):
             "phone_hash": crypto.fingerprint(phone) if phone else "",
             "preferred_language": language if language in ("en", "hi", "hinglish", "ta") else "",
             "address": row.get("address") or {},
+            # a new failure cancels whatever was planned before it
+            "tms_status": "NDR", "next_attempt_date": None, "next_attempt_slot": "",
         },
     )
+    if known:
+        shipment.conversations.filter(outcome__in=["reattempt", "address", "prepaid"]).update(failed_again=True)
     BrandConfig.for_brand(shipment.brand)
+    timeline.record(shipment, "NDR_RECEIVED", f"{shipment.reason_label}, attempt {shipment.attempt_no}", actor="TMS")
     return shipment, True
 
 

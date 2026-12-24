@@ -92,6 +92,9 @@ class Shipment(models.Model):
     opted_out = models.BooleanField(default=False)
     tms_timeline = models.JSONField(default=list)
     created_at = models.DateTimeField(auto_now_add=True)
+    # lease: one message or job at a time per shipment (see services/lease.py)
+    locked_until = models.DateTimeField(null=True, blank=True)
+    lock_token = models.CharField(max_length=32, blank=True)
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["tenant", "awb"], name="one_row_per_awb")]
@@ -141,8 +144,7 @@ class Conversation(models.Model):
     last_inbound_at = models.DateTimeField(null=True, blank=True)
     reminder_sent_at = models.DateTimeField(null=True, blank=True)
     resolved_at = models.DateTimeField(null=True, blank=True)
-    # one message at a time (see orchestrator.exclusive)
-    locked_until = models.DateTimeField(null=True, blank=True)
+    failed_again = models.BooleanField(default=False)  # the re-attempt we booked failed too
 
     class Meta:
         ordering = ["-started_at"]
@@ -177,15 +179,17 @@ class WriteBack(models.Model):
     """Outbox row for one TMS write. Saved BEFORE the call, so a crash or a lost response is
     retried with the same Idempotency-Key and can never become a second booking."""
 
-    PENDING, DONE, FAILED = "pending", "done", "failed"
+    PENDING, DONE, FAILED, SUPERSEDED = "pending", "done", "failed", "superseded"
     shipment = models.ForeignKey(Shipment, on_delete=models.CASCADE, related_name="writebacks")
     conversation = models.ForeignKey(Conversation, null=True, on_delete=models.CASCADE, related_name="writebacks")
     action = models.CharField(max_length=20)
     payload = models.JSONField(default=dict)
     idempotency_key = models.CharField(max_length=120, unique=True)
+    batch = models.CharField(max_length=32, blank=True)  # writes agreed in one "yes": if one fails, the later ones stop
     status = models.CharField(max_length=10, default=PENDING, db_index=True)
     attempts = models.PositiveSmallIntegerField(default=0)
-    # how we know it landed: response / replay (TMS deduped a retry) / readback (we re-read the shipment)
+    # how we know it landed: response / replay (TMS deduped a retry) / readback (we re-read the shipment) /
+    # already (the TMS showed it before we wrote)
     confirmed_by = models.CharField(max_length=10, blank=True)
     error_code = models.CharField(max_length=40, blank=True)
     requested_by = models.CharField(max_length=60, default="agent")

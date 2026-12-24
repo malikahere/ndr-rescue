@@ -13,7 +13,7 @@ from django.views.decorators.http import require_GET, require_POST
 from .. import clock, crypto
 from ..agent import llm
 from ..models import Conversation, Lease, LlmCall, Shipment, Tenant, WriteBack
-from ..services import ingest, nudge, orchestrator, worker
+from ..services import ingest, lease, nudge, orchestrator, worker
 from ..tms import TmsClient, TmsError, TmsUnavailable
 
 log = logging.getLogger(__name__)
@@ -50,12 +50,13 @@ def eval_hook(view):
 
 @eval_hook
 def eval_start(request, body):
-    awb, api_key = str(body.get("awb") or "").strip(), str(body.get("tms_api_key") or "").strip()
-    if not awb or not api_key:
+    awb, api_key = orchestrator.clean(body.get("awb") or ""), orchestrator.clean(body.get("tms_api_key") or "")
+    if not awb or not api_key or not (awb + api_key).isascii():
         return error(400, "awb and tms_api_key are required.")
     tenant = Tenant.for_key(api_key)
+    client = TmsClient(tenant)
     try:
-        row = TmsClient(tenant).ndr(awb)
+        row = client.ndr(awb)
     except TmsError as exc:
         if exc.status == 401 and not tenant.shipment_set.exists():
             tenant.delete()
@@ -65,23 +66,29 @@ def eval_start(request, body):
     if not row:
         return error(404, "No NDR for this AWB.")
     shipment, _ = ingest.upsert(tenant, row)
-    conversation = orchestrator.start(shipment, "eval")
-    fresh = conversation.status == Conversation.ACTIVE and not conversation.last_inbound_at
-    messages = [{"text": m.text} for m in conversation.messages.exclude(author="customer")] if fresh else []
-    return JsonResponse({"conversation_id": str(conversation.pk), "messages": messages})
+    # Many conversations on one key share 30 calls a minute. When it gets tight, skip the second read for
+    # a shipment the feed has just shown as open; a write to an opted-out customer is still refused.
+    tight = row.get("status") == "open" and client.limiter.used() > 10
+    try:
+        conversation = orchestrator.start(shipment, "eval", trust_mirror=tight)
+    except lease.Busy:
+        return error(409, "This shipment is busy. Please retry.")
+    last = conversation.messages.exclude(author="customer").last()
+    silent = conversation.status == Conversation.OPTED_OUT or not last
+    return JsonResponse({"conversation_id": str(conversation.pk), "messages": [] if silent else [{"text": last.text}]})
 
 
 @eval_hook
 def eval_message(request, body, conversation_id):
-    text = str(body.get("text") or "").strip()
+    text = orchestrator.clean(body.get("text") or "")
     if not text:
         return error(400, "text is required.")
     if not _exists(conversation_id):
         return error(404, "No such conversation.")
     try:
         replies = orchestrator.receive(conversation_id, text)
-    except TimeoutError:
-        return error(409, "This conversation is still handling another message.")
+    except lease.Busy as exc:
+        return error(409, str(exc))
     return JsonResponse({"messages": [{"text": reply} for reply in replies]})
 
 
@@ -100,21 +107,11 @@ def webhook_token():
 @csrf_exempt
 @require_POST
 def tms_webhook(request, token):
-    """ndr.created. The body is only a hint: we read the event back from the TMS before trusting it.
-    The feed is polled as well, because the webhook is known to drop events."""
+    """ndr.created. The body is not trusted or even read: it only makes the worker poll now instead of in
+    a few minutes. The feed is polled anyway, because the webhook is known to drop events."""
     if not constant_time_compare(token, webhook_token()):
         raise Http404
-    body, tenant = json_body(request) or {}, worker.pilot_tenant()
-    event = body.get("data") or body.get("ndr") or body
-    awb = event.get("awb") if isinstance(event, dict) else None
-    if tenant and isinstance(awb, str):
-        try:
-            row = TmsClient(tenant, background=True).ndr(awb)
-            if row:
-                ingest.upsert(tenant, row)
-        except (TmsError, TmsUnavailable):
-            log.warning("webhook: could not read back an event; the next poll will find it")
-    Lease.objects.filter(name="poll").update(until=None)  # poll on the next tick
+    Lease.objects.filter(name="poll").update(until=None)
     nudge.wake_worker()
     return JsonResponse({"ok": True})
 

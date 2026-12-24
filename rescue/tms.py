@@ -9,6 +9,8 @@ What the sandbox taught us (the docs do not say):
 import logging
 import random
 import time
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import timedelta
 
 import requests
@@ -33,12 +35,32 @@ class TmsUnavailable(Exception):
     """No definite answer: 5xx, timeout, dropped connection, or no rate budget before the deadline."""
 
 
+_time_limit = ContextVar("tms_time_limit", default=None)
+
+
+@contextmanager
+def time_limit(seconds):
+    """All TMS calls inside this block together get `seconds`. Keeps one web request, which may need
+    several calls and waits, inside the caller's timeout and inside our lease on the shipment."""
+    token = _time_limit.set(time.monotonic() + seconds)
+    try:
+        yield
+    finally:
+        _time_limit.reset(token)
+
+
 class RateLimiter:
     """Sliding 60 s window kept in the database, so the web process and the worker share one budget."""
 
+    KEPT_FOR_WRITES = 4  # reads leave a few calls free: a customer's "yes" matters more than another lookup
+
     def __init__(self, tenant, background=False):
         self.tenant = tenant
-        self.limit = settings.TMS_BACKGROUND_RATE if background else settings.TMS_RATE_PER_MINUTE
+        self.rate = settings.TMS_BACKGROUND_RATE if background else settings.TMS_RATE_PER_MINUTE
+
+    def used(self):
+        since = timezone.now() - timedelta(seconds=60)
+        return TmsCall.objects.filter(tenant=self.tenant, created_at__gt=since).count()
 
     def acquire(self, method, path, deadline):
         while True:
@@ -54,15 +76,16 @@ class RateLimiter:
         Tenant.objects.select_for_update().get(pk=self.tenant.pk)  # one counter at a time
         now = timezone.now()
         window = TmsCall.objects.filter(tenant=self.tenant, created_at__gt=now - timedelta(seconds=60))
-        if window.count() < self.limit:
+        limit = self.rate if method == "POST" else self.rate - self.KEPT_FOR_WRITES
+        if window.count() < limit:
             return TmsCall.objects.create(tenant=self.tenant, method=method, path=path[:120], created_at=now), 0
         # The window frees up when the limit-th newest call turns 60 seconds old.
-        blocking = window.order_by("-created_at")[self.limit - 1]
+        blocking = window.order_by("-created_at")[limit - 1]
         return None, max(0.05, 60.05 - (now - blocking.created_at).total_seconds())
 
 
 class TmsClient:
-    TIMEOUT = (4, 10)  # connect, read
+    CONNECT_TIMEOUT, READ_TIMEOUT = 4, 10
     BACKOFF = [0.3, 0.8, 1.6, 3, 5]
 
     def __init__(self, tenant, background=False):
@@ -70,7 +93,7 @@ class TmsClient:
         self.limiter = RateLimiter(tenant, background)
         self.session = requests.Session()
         self.session.headers["Authorization"] = f"Bearer {tenant.api_key}"
-        self.budget = 120 if background else 35  # seconds one operation may take, retries included
+        self.budget = 70  # seconds one operation may take, retries and one full rate window included
 
     # --- plumbing ---
 
@@ -81,9 +104,10 @@ class TmsClient:
         while True:
             call = self.limiter.acquire(method, path, deadline)
             started = time.monotonic()
+            timeout = (self.CONNECT_TIMEOUT, max(1, min(self.READ_TIMEOUT, deadline - started)))
             try:
                 response = self.session.request(
-                    method, settings.TMS_BASE_URL + path, headers=headers, timeout=self.TIMEOUT, **kwargs
+                    method, settings.TMS_BASE_URL + path, headers=headers, timeout=timeout, **kwargs
                 )
             except requests.RequestException as exc:
                 self._log(call, 0, started)
@@ -121,7 +145,8 @@ class TmsClient:
         return True
 
     def deadline(self):
-        return time.monotonic() + self.budget
+        own = time.monotonic() + self.budget
+        return min(own, _time_limit.get() or own)
 
     def get(self, path, **params):
         """Reads are safe to repeat, so just retry until the budget runs out."""

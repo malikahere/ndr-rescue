@@ -8,6 +8,10 @@ from django.db.models import Exists, OuterRef
 from ..models import Conversation, Shipment
 from . import orchestrator
 
+FOLLOW_UP = {
+    "en": ["any time tomorrow", "yes"], "hinglish": ["kal kabhi bhi", "haan"],
+    "hi": ["कल कभी भी", "हाँ"], "ta": ["நாளை எந்த நேரமும்", "ஆம்"],
+}
 SCRIPTS = settings.BASE_DIR / "eval" / "data" / "sample_conversations.jsonl"
 
 
@@ -28,6 +32,9 @@ def play_next(tenant):
     shipment.preferred_language = script["language"]
     shipment.save(update_fields=["preferred_language"])
     conversation = orchestrator.start(shipment, "simulated", background=True)
-    for turn in script["customer_turns"]:
+    turns = list(script["customer_turns"])
+    if script["gold"]["action"] in ("address_update", "prepaid"):
+        turns += FOLLOW_UP[script["language"]]  # the agent asks when to deliver; most people would answer
+    for turn in turns:
         orchestrator.receive(conversation.pk, turn)
     return True

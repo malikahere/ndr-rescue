@@ -12,7 +12,7 @@ from django.db.models import Exists, OuterRef
 from .. import clock
 from ..models import Conversation, Lease, Message, Shipment, Tenant, TmsCall, WriteBack
 from ..tms import TmsClient, TmsError, TmsUnavailable, create_sandbox_tenant
-from . import demo, ingest, orchestrator, timeline
+from . import demo, ingest, lease, orchestrator
 
 log = logging.getLogger(__name__)
 
@@ -33,15 +33,18 @@ def in_contact_hours():
 
 
 def tick(holder):
-    """One round of work. Each job is isolated: a TMS outage must not stop the reminders."""
-    if not Lease.take("worker", holder, seconds=600):
+    """One round of work. Each job is isolated: a TMS outage must not stop the reminders, so the jobs
+    that do not need the TMS run first and a TMS job gives up at the first sign of an outage."""
+    if not Lease.take("worker", holder, seconds=900):
         return False
-    jobs = [finish_parked_writes, remind_silent, hand_over_silent, poll_feed, open_conversations, simulate_customers, prune]
+    jobs = [remind_silent, hand_over_silent, finish_parked_writes, poll_feed, open_conversations, simulate_customers, prune]
     for job in jobs:
         try:
             job()
         except (TmsUnavailable, TmsError) as exc:
             log.warning("%s: TMS problem: %s", job.__name__, exc)
+        except lease.Busy:
+            pass  # someone is in that conversation right now; next round
         except Exception:
             log.exception("%s failed", job.__name__)
     return True
@@ -73,13 +76,16 @@ def open_conversations():
     tenant = pilot_tenant()
     if not tenant or not in_contact_hours():
         return
-    talked = Conversation.objects.filter(shipment=OuterRef("pk"))
-    oldest = clock.now() - timedelta(hours=settings.MAX_FAILURE_AGE_HOURS)  # older parcels are already going back
-    waiting = Shipment.objects.filter(
-        tenant=tenant, tms_status="NDR", opted_out=False, attempted_at__gt=oldest
-    ).filter(~Exists(talked))
-    for shipment in waiting.order_by("-attempted_at")[: settings.MAX_NEW_CONVERSATIONS_PER_TICK]:
+    for shipment in uncontacted(tenant).order_by("-attempted_at")[: settings.MAX_NEW_CONVERSATIONS_PER_TICK]:
         orchestrator.start(shipment, "live", background=True)
+
+
+def uncontacted(tenant):
+    """Failures nobody has been contacted about since they happened. A second failure counts again."""
+    oldest = clock.now() - timedelta(hours=settings.MAX_FAILURE_AGE_HOURS)  # older parcels are already going back
+    talked = Conversation.objects.filter(shipment=OuterRef("pk"), started_at__gte=OuterRef("attempted_at"))
+    waiting = Shipment.objects.filter(tenant=tenant, tms_status="NDR", opted_out=False, attempted_at__gt=oldest)
+    return waiting.filter(~Exists(talked))
 
 
 def simulate_customers():
@@ -90,32 +96,41 @@ def simulate_customers():
                 break
 
 
-def _silent(minutes, reminded):
+def _waiting_since(minutes, reminded):
+    """Open conversations where nothing was said for a while. The orchestrator re-checks each one."""
     cutoff = clock.now() - timedelta(minutes=minutes)
-    waiting = Conversation.objects.filter(
+    return Conversation.objects.filter(
         status=Conversation.ACTIVE, assigned_to=None, needs_human=False,
         reminder_sent_at__isnull=not reminded, last_outbound_at__lt=cutoff,
-    )
-    # silent = we spoke last
-    return [c for c in waiting[:200] if not c.last_inbound_at or c.last_inbound_at <= c.last_outbound_at]
+    ).order_by("last_outbound_at").values_list("pk", flat=True)[:200]
 
 
 def remind_silent():
     if in_contact_hours():
-        for conversation in _silent(settings.REMINDER_AFTER_MINUTES, reminded=False):
-            orchestrator.remind(conversation.pk)
+        _each(orchestrator.remind, _waiting_since(settings.REMINDER_AFTER_MINUTES, reminded=False))
 
 
 def hand_over_silent():
-    for conversation in _silent(settings.HANDOFF_AFTER_MINUTES, reminded=True):
-        orchestrator.hand_to_desk(conversation, "no reply after one reminder")
+    _each(orchestrator.give_up_waiting, _waiting_since(settings.HANDOFF_AFTER_MINUTES, reminded=True))
+
+
+def _each(action, conversation_ids):
+    for pk in list(conversation_ids):
+        try:
+            action(pk)
+        except lease.Busy:
+            continue
 
 
 def finish_parked_writes():
-    due = WriteBack.objects.filter(status=WriteBack.PENDING, next_try_at__lte=clock.now(),
-                                   created_at__lt=clock.now() - timedelta(minutes=2))
-    for row in due.select_related("shipment__tenant")[:20]:
-        orchestrator.finish_pending(row)
+    """Stops at the first shipment that still cannot be settled: the TMS is probably down."""
+    due = WriteBack.objects.filter(status=WriteBack.PENDING, next_try_at__lte=clock.now()).order_by("id")
+    for shipment in Shipment.objects.filter(pk__in=due.values("shipment_id"))[:20]:
+        try:
+            if not orchestrator.finish_parked(shipment):
+                return
+        except lease.Busy:
+            continue
 
 
 def prune():
@@ -124,11 +139,8 @@ def prune():
 
 def expire_silence(conversation):
     """Demo helper: act as if the reminder and hand-over timers had run out for one conversation."""
-    if not conversation.reminder_sent_at:
-        orchestrator.remind(conversation.pk)
-        return "reminded"
-    if conversation.status == Conversation.ACTIVE:
-        orchestrator.hand_to_desk(conversation, "no reply after one reminder")
-        return "handed over"
-    timeline.record(conversation.shipment, "NO_CHANGE", "nothing left to expire", conversation, "system")
-    return "nothing to do"
+    if orchestrator.remind(conversation.pk):
+        return "The one reminder was sent."
+    if orchestrator.give_up_waiting(conversation.pk):
+        return "Still no reply, so the desk has it now."
+    return "Nothing to wait for: the customer spoke last, or this chat is finished."

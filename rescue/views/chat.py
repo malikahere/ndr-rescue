@@ -7,7 +7,7 @@ from django.utils.timezone import localtime
 from django.views.decorators.http import require_GET, require_POST
 
 from ..models import LANGUAGES, REASONS, Conversation
-from ..services import ingest, orchestrator, worker
+from ..services import ingest, lease, orchestrator, worker
 from ..tms import TmsClient, TmsError, TmsUnavailable
 
 VOICE = {"en": "en-IN", "hinglish": "hi-IN", "hi": "hi-IN", "ta": "ta-IN"}
@@ -29,7 +29,7 @@ def demo_start(request):
         tenant = worker.pilot_tenant()
         row = TmsClient(tenant).create_ndr(reason, language, name)
         shipment, _ = ingest.upsert(tenant, row)
-        conversation = orchestrator.start(shipment, "demo")
+        conversation = orchestrator.start(shipment, "demo", trust_mirror=True)
     except (TmsError, TmsUnavailable, AttributeError):
         messages.error(request, "The TMS sandbox did not answer. Please try again in a few seconds.")
         return redirect("home")
@@ -55,7 +55,7 @@ def chat_messages(request, conversation_id):
         if text:
             try:
                 orchestrator.receive(conversation.pk, text)
-            except TimeoutError:
+            except lease.Busy:
                 return JsonResponse({"error": "busy"}, status=409)
         conversation.refresh_from_db()
     after = request.GET.get("after", "0")
@@ -92,4 +92,7 @@ def panel(conversation):
 def demo_skip_time(request, conversation_id):
     """Demo only: pretend the silence timer ran out (reminder first, then the desk)."""
     conversation = get_object_or_404(Conversation, pk=conversation_id, source="demo")
-    return JsonResponse({"result": worker.expire_silence(conversation)})
+    try:
+        return JsonResponse({"result": worker.expire_silence(conversation)})
+    except lease.Busy:
+        return JsonResponse({"result": "The chat is busy. Try again in a second."})

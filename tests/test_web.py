@@ -5,7 +5,7 @@ from django.contrib.auth.models import User
 from django.urls import reverse
 
 from rescue.models import BrandConfig, Conversation, Shipment, Tenant
-from rescue.services import orchestrator
+from rescue.services import orchestrator, worker
 from rescue.views.api import webhook_token
 
 from .base import RescueTestCase
@@ -154,11 +154,14 @@ class ConsoleTests(RescueTestCase):
 
 
 class WebhookTests(RescueTestCase):
-    def test_body_is_verified_with_the_tms(self):
+    def test_it_only_makes_us_poll_sooner(self):
+        """Nothing in the body is trusted: the shipment comes from the TMS itself."""
         self.tms.add("DLVW1")
         url = reverse("tms-webhook", args=[webhook_token()])
         self.client.post(url, json.dumps({"event": "ndr.created", "data": {"awb": "DLVW1"}}), content_type="application/json")
         self.client.post(url, json.dumps({"data": {"awb": "FORGED"}}), content_type="application/json")
+        self.assertEqual(Shipment.objects.count(), 0)
+        worker.poll_feed()
         self.assertEqual(list(Shipment.objects.values_list("awb", flat=True)), ["DLVW1"])
 
     def test_wrong_token(self):
