@@ -1,9 +1,11 @@
 from django.contrib.auth import views as auth
+from django.http import HttpResponse
 from django.urls import path
 
 from rescue.views import api, chat, console
 
 urlpatterns = [
+    path("favicon.ico", lambda request: HttpResponse(status=204)),
     path("", chat.home, name="home"),
     path("demo/start/", chat.demo_start, name="demo-start"),
     path("chat/<uuid:conversation_id>/", chat.chat, name="chat"),

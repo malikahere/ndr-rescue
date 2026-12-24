@@ -64,6 +64,14 @@ class BrandConfig(models.Model):
         )
         return config
 
+    @classmethod
+    def for_shipment(cls, shipment):
+        """The eval hooks always run on the default rules: the demo logins are public, and a visitor
+        who switches an action off must not change what an evaluation sees."""
+        if shipment.tenant.kind == "eval":
+            return cls(name=shipment.brand, allowed_actions=[a for a, _ in ACTIONS], languages=[l for l, _ in LANGUAGES])
+        return cls.for_brand(shipment.brand)
+
 
 class Shipment(models.Model):
     """Our copy of one failed shipment. The TMS stays the source of truth."""

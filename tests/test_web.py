@@ -67,6 +67,16 @@ class EvalHookTests(RescueTestCase):
         self.assertEqual(tenant.api_key, "judge-secret")
 
 
+class EvalIsolationTests(RescueTestCase):
+    def test_brand_settings_do_not_reach_the_eval_hooks(self):
+        BrandConfig.for_brand("boAt")
+        BrandConfig.objects.update(allowed_actions=["reattempt"], languages=["en"])
+        shipment = self.shipment()
+        self.assertEqual(BrandConfig.for_shipment(shipment).allowed_actions, ["reattempt"])
+        shipment.tenant.kind = "eval"
+        self.assertIn("prepaid", BrandConfig.for_shipment(shipment).allowed_actions)
+
+
 class ConsoleTests(RescueTestCase):
     def setUp(self):
         super().setUp()

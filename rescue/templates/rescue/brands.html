@@ -2,7 +2,7 @@
 {% block title %}Brands{% endblock %}
 {% block main %}
 <h1>Brand settings</h1>
-<p class="muted">What the agent may do for each brand, and how it sounds. If an action is off, the agent passes that customer to the desk.{% if not user.is_staff %} Only a lead can change these.{% endif %}</p>
+<p class="muted">What the agent may do for each brand, and how it sounds. If an action is off, the agent passes that customer to the desk. Conversations started through the eval hooks always use the default rules.{% if not user.is_staff %} Only a lead can change these.{% endif %}</p>
 {% for b in brands %}
 <form method="post" class="card">{% csrf_token %}<input type="hidden" name="id" value="{{ b.pk }}">
   <h2>{{ b.name }}</h2>

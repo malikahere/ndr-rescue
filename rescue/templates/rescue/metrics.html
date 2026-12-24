@@ -4,12 +4,12 @@
 <h1>Metrics</h1>
 <p class="muted">Rescued means a new delivery is booked in the TMS and has not failed again. Each shipment counts once. The sandbox does not report final delivery, so this is not yet a delivered rate.</p>
 {% include "rescue/_filters.html" %}
-{% if m.simulated %}<p class="note">{{ m.simulated }} of these {{ m.contacted }} customers are played back from the sample conversations: they always answer, and at once. Do not read their rescue rate or time to resolve as a forecast.</p>
+{% if m.simulated %}<p class="note">{{ m.simulated }} of these {{ m.contacted }} customers are played back from the sample conversations: they always answer, and at once. Do not read their rescue rate or time to resolve as a forecast. Live-feed customers in the sandbox are made up and never answer.</p>
 {% endif %}<div class="tiles">
   <div class="tile main"><span class="muted small">Rescued</span><b>{{ m.rescued_pct }}%</b><span class="small">{{ m.rescued }} of {{ m.contacted }} shipments</span></div>
   <div class="tile"><span class="muted small">Contacted</span><b>{{ m.contacted }}</b><span class="small muted">{{ m.replied_pct }}% replied</span></div>
   <div class="tile"><span class="muted small">Resolved</span><b>{{ m.resolved }}</b><span class="small muted">{{ m.resolved_pct }}%, {{ m.returned }} returns</span></div>
-  <div class="tile"><span class="muted small">Median time to resolve</span><b>{% if m.median_minutes is None %}–{% else %}{{ m.median_minutes }} min{% endif %}</b><span class="small muted">target 120 min</span></div>
+  <div class="tile"><span class="muted small">Median time to resolve</span><b>{% if m.median_minutes is None %}–{% elif m.median_minutes < 1 %}under 1 min{% else %}{{ m.median_minutes }} min{% endif %}</b><span class="small muted">target 120 min</span></div>
   <div class="tile"><span class="muted small">Contacted within 30 min</span><b>{% if on_time.pct is None %}–{% else %}{{ on_time.pct }}%{% endif %}</b><span class="small muted">{{ on_time.count }} failures since go-live</span></div>
   <div class="tile"><span class="muted small">Cost per rescue</span><b>{% if m.cost_per_rescue is None %}–{% else %}₹{{ m.cost_per_rescue }}{% endif %}</b><span class="small muted">messages + LLM, limit ₹10</span></div>
 </div>

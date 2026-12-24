@@ -43,7 +43,7 @@ def _store(conversation, text, author):
 
 def _render(conversation, key, values=None):
     shipment = conversation.shipment
-    config = BrandConfig.for_brand(shipment.brand)
+    config = BrandConfig.for_shipment(shipment)
     facts = {
         "name": shipment.first_name, "brand": shipment.brand, "item": shipment.item, "amount": shipment.cod_amount,
         "payment": "COD" if shipment.payment_mode == "COD" else "online",
@@ -96,7 +96,7 @@ def start(shipment, source="live", background=False, trust_mirror=False):
 
 
 def _open(shipment, source):
-    config = BrandConfig.for_brand(shipment.brand)
+    config = BrandConfig.for_shipment(shipment)
     conversation = Conversation.objects.create(
         shipment=shipment, source=source, draft=brain.new_draft(),
         language=language.opening_language(shipment.preferred_language, shipment.address.get("city", ""), config.languages),
@@ -144,13 +144,13 @@ def receive(conversation_id, text):
 
 def _follow_language(conversation, text):
     detected = language.detect(text, conversation.language)
-    if detected != conversation.language and detected in BrandConfig.for_brand(conversation.shipment.brand).languages:
+    if detected != conversation.language and detected in BrandConfig.for_shipment(conversation.shipment).languages:
         _update(conversation, language=detected)
 
 
 def _advance(conversation, text):
     shipment = conversation.shipment
-    config = BrandConfig.for_brand(shipment.brand)
+    config = BrandConfig.for_shipment(shipment)
     if conversation.assigned_to_id:
         return _update(conversation, needs_human=True)  # a person has the chat: the agent stays silent
 
