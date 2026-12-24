@@ -1,0 +1,10 @@
+{% extends "rescue/base.html" %}
+{% block title %}LLM audit{% endblock %}
+{% block main %}
+<h1>LLM audit</h1>
+<p class="muted">Every prompt exactly as it left our servers. Phones, names, pincodes and other numbers are masked first, and messages that look like an address are never sent.</p>
+<div class="card scroll"><table><thead><tr><th>When</th><th>Prompt sent</th><th>Label returned</th><th class="num">Tokens in / out</th><th class="num">Cost</th></tr></thead><tbody>
+{% for call in page %}<tr><td>{{ call.created_at|date:"j M, H:i" }}<div class="muted small">{{ call.model }}</div></td><td style="white-space:pre-wrap">{{ call.prompt }}</td><td>{{ call.response|default:call.error }}</td><td class="num">{{ call.input_tokens }} / {{ call.output_tokens }}</td><td class="num">₹{{ call.cost_inr }}</td></tr>
+{% empty %}<tr><td colspan="5" class="muted">No LLM calls yet. The rules understood every message, or no API key is set.</td></tr>{% endfor %}
+</tbody></table></div>
+{% endblock %}

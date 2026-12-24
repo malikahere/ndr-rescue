@@ -1,0 +1,21 @@
+<table>
+  <thead><tr><th>Shipment</th><th>Customer</th><th>Failed because</th><th>Status</th><th>Outcome</th><th>Started</th></tr></thead>
+  <tbody>
+  {% for c in page %}
+    <tr {% if c.needs_human %}class="needs"{% endif %}>
+      <td><a href="{% url 'conversation' c.pk %}">{{ c.shipment.awb }}</a><div class="muted small">{{ c.shipment.brand }} · {{ c.get_source_display }}</div></td>
+      <td>{{ c.shipment.customer_name }}<div class="muted small">{{ c.shipment.phone_masked }} · {{ c.get_language_display }}</div></td>
+      <td>{{ c.shipment.reason_label }}{% if c.no_attempt_claimed %}<div class="small" style="color:var(--bad)">Says nobody came</div>{% endif %}</td>
+      <td><span class="chip {{ c.status }}">{{ c.get_status_display }}</span>
+        {% if c.assigned_to %}<div class="small muted">{{ c.assigned_to.username }}</div>{% elif c.needs_human %}<div class="small" style="color:var(--warn)">{{ c.handoff_reason }}</div>{% endif %}</td>
+      <td>{{ c.get_outcome_display|default:"–" }}{% if c.shipment.next_attempt_date %}<div class="muted small">{{ c.shipment.next_attempt_date|date:"D j M" }}, {{ c.shipment.next_attempt_slot }}</div>{% endif %}</td>
+      <td>{{ c.started_at|date:"j M, H:i" }}</td>
+    </tr>
+  {% empty %}<tr><td colspan="6" class="muted">No conversations match these filters.</td></tr>{% endfor %}
+  </tbody>
+</table>
+<p class="small muted">
+  {% if page.has_previous %}<a href="?{{ query }}&page={{ page.previous_page_number }}">Newer</a> · {% endif %}
+  Page {{ page.number }} of {{ page.paginator.num_pages }}, {{ page.paginator.count }} conversations
+  {% if page.has_next %} · <a href="?{{ query }}&page={{ page.next_page_number }}">Older</a>{% endif %}
+</p>

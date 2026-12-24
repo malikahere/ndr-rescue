@@ -1,0 +1,44 @@
+{% load static %}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
+  <title>Dellivery</title>
+  <link rel="stylesheet" href="{% static 'rescue/app.css' %}">
+</head>
+<body>
+<main {% if c.source != 'demo' %}style="padding:0"{% endif %}>
+<div class="{% if c.source == 'demo' %}demo{% endif %}" id="chat" data-url="{% url 'chat-messages' c.pk %}" data-csrf="{{ csrf_token }}">
+  <section class="phone {% if c.source != 'demo' %}alone{% endif %}" aria-label="Chat">
+    <header><div><b>Dellivery</b><span class="small">{{ s.brand }} order</span></div>
+      <a href="{% url 'call' c.pk %}">📞 Voice call</a></header>
+    <div class="thread" id="thread" aria-live="polite"></div>
+    {% if c.source == 'demo' %}
+    <div class="quick">
+      <button type="button" class="plain" data-say="Yes">Yes</button>
+      <button type="button" class="plain" data-say="parso shaam bhej do">parso shaam bhej do</button>
+      <button type="button" class="plain" data-say="நாளை காலை வாருங்கள்">நாளை காலை வாருங்கள்</button>
+      <button type="button" class="plain" data-say="STOP">STOP</button>
+    </div>
+    {% endif %}
+    <form id="composer" autocomplete="off"><input name="text" aria-label="Message" placeholder="Type a message" maxlength="2000"><button>Send</button></form>
+  </section>
+  {% if c.source == 'demo' %}
+  <aside id="panel">
+    <div class="card"><h2>What the TMS shows now</h2><dl class="facts" id="tms"></dl></div>
+    <div class="card"><h2>Shipment timeline</h2>
+      <p class="muted small">AWB {{ s.awb }} · Conversation: <span id="status"></span></p>
+      <ul class="timeline" id="events"></ul></div>
+    <div class="actions">
+      <button type="button" class="plain" id="skip" data-url="{% url 'demo-skip-time' c.pk %}">No reply: skip the wait</button>
+      <a class="button plain" href="{% url 'home' %}">New customer</a>
+      <a class="button plain" href="{% url 'conversation' c.pk %}">Open in console</a>
+    </div>
+  </aside>
+  {% endif %}
+</div>
+</main>
+<script src="{% static 'rescue/chat.js' %}" defer></script>
+</body>
+</html>

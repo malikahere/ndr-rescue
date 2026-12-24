@@ -1,0 +1,18 @@
+{% extends "rescue/base.html" %}
+{% block title %}Brands{% endblock %}
+{% block main %}
+<h1>Brand settings</h1>
+<p class="muted">What the agent may do for each brand, and how it sounds. If an action is off, the agent passes that customer to the desk.{% if not user.is_staff %} Only a lead can change these.{% endif %}</p>
+{% for b in brands %}
+<form method="post" class="card">{% csrf_token %}<input type="hidden" name="id" value="{{ b.pk }}">
+  <h2>{{ b.name }}</h2>
+  <fieldset {% if not user.is_staff %}disabled{% endif %} style="border:0;padding:0;margin:0" class="filters">
+    <label>Tone<br><select name="tone">{% for v, l in tones %}<option value="{{ v }}" {% if v == b.tone %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+    <div><span class="small muted">Allowed actions</span><div class="actions">{% for v, l in actions %}<label class="check"><input type="checkbox" name="actions" value="{{ v }}" {% if v in b.allowed_actions %}checked{% endif %}> {{ l }}</label>{% endfor %}</div></div>
+    <div><span class="small muted">Languages</span><div class="actions">{% for v, l in languages %}<label class="check"><input type="checkbox" name="languages" value="{{ v }}" {% if v in b.languages %}checked{% endif %}> {{ l }}</label>{% endfor %}</div></div>
+    <label>Support contact<br><input name="support_contact" value="{{ b.support_contact }}" placeholder="support@dellivery.example"></label>
+    {% if user.is_staff %}<button>Save</button>{% endif %}
+  </fieldset>
+</form>
+{% empty %}<div class="card muted">Brands appear here once the first NDR arrives.</div>{% endfor %}
+{% endblock %}

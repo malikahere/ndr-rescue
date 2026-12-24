@@ -1,0 +1,165 @@
+"""HTTP surface: the judges' hooks, the console and its permissions."""
+import json
+
+from django.contrib.auth.models import User
+from django.urls import reverse
+
+from rescue.models import BrandConfig, Conversation, Shipment, Tenant
+from rescue.services import orchestrator
+from rescue.views.api import webhook_token
+
+from .base import RescueTestCase
+
+
+class EvalHookTests(RescueTestCase):
+    def setUp(self):
+        super().setUp()
+        context = self.settings(EVAL_HOOKS_ENABLED=True)
+        context.__enter__()
+        self.addCleanup(context.__exit__, None, None, None)
+
+    def post(self, path, body):
+        return self.client.post(path, json.dumps(body), content_type="application/json")
+
+    def test_contract(self):
+        self.tms.add("DLVE1", language="en")
+        started = self.post("/api/eval/conversations", {"awb": "DLVE1", "tms_api_key": "judge"}).json()
+        self.assertEqual(set(started), {"conversation_id", "messages"})
+        self.assertEqual(set(started["messages"][0]), {"text"})
+        path = f"/api/eval/conversations/{started['conversation_id']}/messages"
+        self.post(path, {"text": "tomorrow evening"})
+        reply = self.post(path, {"text": "yes"}).json()
+        self.assertIn("Done", reply["messages"][0]["text"])
+        self.assertEqual(self.booked("DLVE1"), 1)  # already in the TMS when the reply returns
+
+    def test_start_twice_returns_the_same_conversation(self):
+        self.tms.add("DLVE1")
+        body = {"awb": "DLVE1", "tms_api_key": "judge"}
+        self.assertEqual(self.post("/api/eval/conversations", body).json(), self.post("/api/eval/conversations", body).json())
+
+    def test_stop_by_one_test_customer_does_not_silence_the_next(self):
+        """The sandbox gives every hand-made NDR the same phone number."""
+        for awb in ("DLVE1", "DLVE2"):
+            self.tms.add(awb, phone="9167021521")
+        first = self.post("/api/eval/conversations", {"awb": "DLVE1", "tms_api_key": "judge"}).json()
+        path = f"/api/eval/conversations/{first['conversation_id']}/messages"
+        self.assertEqual(len(self.post(path, {"text": "STOP"}).json()["messages"]), 1)
+        self.assertEqual(self.post(path, {"text": "hello"}).json(), {"messages": []})
+        second = self.post("/api/eval/conversations", {"awb": "DLVE2", "tms_api_key": "judge"}).json()
+        self.assertEqual(len(second["messages"]), 1)
+
+    def test_errors(self):
+        self.assertEqual(self.post("/api/eval/conversations", {"awb": "X"}).status_code, 400)
+        self.assertEqual(self.post("/api/eval/conversations", {"awb": "NOPE", "tms_api_key": "judge"}).status_code, 404)
+        self.assertEqual(self.post("/api/eval/conversations/not-a-uuid/messages", {"text": "hi"}).status_code, 404)
+        self.assertEqual(self.client.post("/api/eval/conversations", "[]", content_type="application/json").status_code, 400)
+
+    def test_hidden_when_disabled(self):
+        with self.settings(EVAL_HOOKS_ENABLED=False):
+            self.assertEqual(self.post("/api/eval/conversations", {}).status_code, 404)
+
+    def test_the_key_is_not_stored_in_clear(self):
+        self.tms.add("DLVE1")
+        self.post("/api/eval/conversations", {"awb": "DLVE1", "tms_api_key": "judge-secret"})
+        tenant = Tenant.objects.get(kind="eval")
+        self.assertNotIn("judge-secret", tenant.key_encrypted + tenant.key_hash)
+        self.assertEqual(tenant.api_key, "judge-secret")
+
+
+class ConsoleTests(RescueTestCase):
+    def setUp(self):
+        super().setUp()
+        self.ops = User.objects.create_user("ops")
+        self.other = User.objects.create_user("other")
+        self.lead = User.objects.create_user("lead", is_staff=True)
+        self.client.force_login(self.ops)
+
+    def act(self, conversation, **data):
+        return self.client.post(reverse("conversation-action", args=[conversation.pk]), data, follow=True)
+
+    def test_login_is_required(self):
+        self.client.logout()
+        for name in ("console", "metrics", "brands", "llm-audit"):
+            self.assertEqual(self.client.get(reverse(name)).status_code, 302, name)
+
+    def test_pages_render_and_filter(self):
+        conversation, _ = self.talk("tomorrow evening", "yes")
+        for url in (reverse("console"), reverse("console") + "?partial=1", reverse("metrics"), reverse("brands"),
+                    reverse("conversation", args=[conversation.pk]), reverse("chat", args=[conversation.pk]), reverse("call", args=[conversation.pk]), "/", "/healthz"):
+            self.assertEqual(self.client.get(url).status_code, 200, url)
+        self.assertContains(self.client.get(reverse("console") + "?outcome=reattempt"), "DLVT1")
+        self.assertNotContains(self.client.get(reverse("console") + "?outcome=rto"), "DLVT1</a>")
+
+    def test_phone_is_masked_on_screen(self):
+        conversation, _ = self.talk()
+        page = self.client.get(reverse("conversation", args=[conversation.pk]))
+        self.assertNotContains(page, "9812345678")
+        self.assertContains(page, "******5678")
+
+    def test_customer_text_is_escaped(self):
+        conversation, _ = self.talk("<script>alert(1)</script>")
+        self.assertNotContains(self.client.get(reverse("conversation", args=[conversation.pk])), "<script>alert")
+
+    def test_takeover_silences_the_agent_until_release(self):
+        conversation, _ = self.talk()
+        self.act(conversation, action="take")
+        self.assertEqual(orchestrator.receive(conversation.pk, "tomorrow evening"), [])
+        self.act(conversation, action="say", text="Hello, this is Fatima")
+        self.assertEqual(conversation.messages.last().author, "desk")
+        self.act(conversation, action="release")
+        self.assertTrue(orchestrator.receive(conversation.pk, "tomorrow evening"))
+
+    def test_desk_booking_goes_through_the_same_outbox(self):
+        conversation, _ = self.talk()
+        self.act(conversation, action="take")
+        self.tms.script = ["lose"]
+        for _ in range(2):  # a double click
+            self.act(conversation, action="reattempt", date="2026-12-22", slot="morning")
+        self.assertEqual(self.booked(), 1)
+        self.act(conversation, action="reattempt", date="2026-12-27", slot="morning")  # a Sunday
+        self.assertEqual(self.booked(), 1)
+
+    def test_only_the_person_who_took_over_can_act(self):
+        conversation, _ = self.talk()
+        self.act(conversation, action="take")
+        self.client.force_login(self.other)
+        self.act(conversation, action="say", text="hi")
+        self.act(conversation, action="rto")
+        self.assertEqual(self.state()["status"], "NDR")
+        self.assertFalse(conversation.messages.filter(author="desk").exists())
+
+    def test_only_leads_change_brands_and_see_the_audit(self):
+        self.talk()
+        brand = BrandConfig.objects.get(name="boAt")
+        body = {"id": brand.pk, "tone": "formal", "actions": ["reattempt"], "languages": ["en"]}
+        self.client.post(reverse("brands"), body)
+        brand.refresh_from_db()
+        self.assertEqual(brand.tone, "friendly")
+        self.assertEqual(self.client.get(reverse("llm-audit")).status_code, 302)
+        self.client.force_login(self.lead)
+        self.client.post(reverse("brands"), body)
+        brand.refresh_from_db()
+        self.assertEqual((brand.tone, brand.allowed_actions), ("formal", ["reattempt"]))
+        self.assertEqual(self.client.get(reverse("llm-audit")).status_code, 200)
+
+    def test_metrics_add_up(self):
+        from rescue.services import metrics
+
+        self.talk("tomorrow evening", "yes", awb="DLVM1", phone="9000000001")
+        self.talk("I never ordered this", "yes", awb="DLVM2", phone="9000000002")
+        self.talk(awb="DLVM3", phone="9000000003")
+        m = metrics.summary(Conversation.objects.all())
+        self.assertEqual((m["contacted"], m["replied"], m["resolved"], m["rescued"], m["returned"]), (3, 2, 2, 1, 1))
+        self.assertAlmostEqual(m["cost_per_rescue"], round(7 * 0.145, 2), places=1)
+
+
+class WebhookTests(RescueTestCase):
+    def test_body_is_verified_with_the_tms(self):
+        self.tms.add("DLVW1")
+        url = reverse("tms-webhook", args=[webhook_token()])
+        self.client.post(url, json.dumps({"event": "ndr.created", "data": {"awb": "DLVW1"}}), content_type="application/json")
+        self.client.post(url, json.dumps({"data": {"awb": "FORGED"}}), content_type="application/json")
+        self.assertEqual(list(Shipment.objects.values_list("awb", flat=True)), ["DLVW1"])
+
+    def test_wrong_token(self):
+        self.assertEqual(self.client.post("/api/tms/webhook/guess/", "{}", content_type="application/json").status_code, 404)

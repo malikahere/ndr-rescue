@@ -1,0 +1,31 @@
+{% extends "rescue/base.html" %}
+{% block main %}
+<div class="split">
+  <div class="card">
+    <h1>Save a failed delivery</h1>
+    <p>When a cash-on-delivery parcel fails, this agent messages the customer in their language, fixes the problem and writes the result to the Dellivery TMS.</p>
+    <h2>Try it as the customer</h2>
+    <form method="post" action="{% url 'demo-start' %}" class="stack">{% csrf_token %}
+      <label>Why did the delivery fail?
+        <select name="reason">{% for value, label in reasons %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></label>
+      <label>Customer's language
+        <select name="language">{% for value, label in languages %}<option value="{{ value }}" {% if value == 'hinglish' %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+      <label>First name <input name="name" value="Asha" maxlength="30"></label>
+      <div><button>Start the chat</button></div>
+    </form>
+    <p class="muted small">This creates a real test NDR in the TMS sandbox. You will see the TMS state and the shipment timeline change next to the chat.</p>
+  </div>
+  <div class="card">
+    <h2>Things worth trying</h2>
+    <ul>
+      <li>“Kal ghar pe nahi tha, parso shaam bhej do”</li>
+      <li>“Flat 302, Shanti Apartments, near SBI ATM, 56003”, then the right pincode 560038</li>
+      <li>“नकद नहीं था, ऑनलाइन भुगतान कर सकता हूँ?”</li>
+      <li>“தள்ளுபடி கொடுத்தால் வாங்குகிறேன்”</li>
+      <li>Ask for a Sunday, change your mind, or say STOP</li>
+    </ul>
+    <h2>For the desk</h2>
+    <p>The console shows every conversation live, lets a person take over, and counts what was rescued. <a href="{% url 'console' %}">Open the console</a></p>
+  </div>
+</div>
+{% endblock %}

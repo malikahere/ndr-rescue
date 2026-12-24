@@ -1,0 +1,15 @@
+{% extends "rescue/base.html" %}
+{% block title %}Conversations{% endblock %}
+{% block main %}
+<h1>Conversations</h1>
+<p class="muted">Updates every few seconds. Customers waiting for a person come first.</p>
+<div class="tiles">
+  <div class="tile main"><span class="muted small">Rescued</span><b>{{ m.rescued_pct }}%</b><span class="small">{{ m.rescued }} of {{ m.contacted }}</span></div>
+  <div class="tile"><span class="muted small">Contacted</span><b>{{ m.contacted }}</b></div>
+  <div class="tile"><span class="muted small">Resolved</span><b>{{ m.resolved }}</b></div>
+  <div class="tile"><span class="muted small">Needs a person</span><b>{{ m.needs_human }}</b></div>
+  <div class="tile"><span class="muted small">Median time to resolve</span><b>{% if m.median_minutes is None %}–{% else %}{{ m.median_minutes }} min{% endif %}</b></div>
+</div>
+{% include "rescue/_filters.html" with show_search=True %}
+<div class="card scroll" id="live">{% include "rescue/_list.html" %}</div>
+{% endblock %}

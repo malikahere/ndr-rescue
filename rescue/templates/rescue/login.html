@@ -1,0 +1,14 @@
+{% extends "rescue/base.html" %}
+{% block title %}Desk login{% endblock %}
+{% block main %}
+<div class="card" style="max-width:380px;margin:40px auto">
+  <h1>Desk login</h1>
+  <p class="muted small">Demo logins are in the project README.</p>
+  {% if form.errors %}<div class="note error">Wrong username or password.</div>{% endif %}
+  <form method="post" class="stack">{% csrf_token %}<input type="hidden" name="next" value="{{ next }}">
+    <label>Username <input name="username" autocomplete="username" required autofocus style="width:100%"></label>
+    <label>Password <input name="password" type="password" autocomplete="current-password" required style="width:100%"></label>
+    <div><button>Log in</button></div>
+  </form>
+</div>
+{% endblock %}

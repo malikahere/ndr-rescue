@@ -1,0 +1,31 @@
+{% extends "rescue/base.html" %}
+{% block title %}{{ s.awb }}{% endblock %}
+{% block main %}
+<p class="small"><a href="{% url 'console' %}">← All conversations</a></p>
+<h1>{{ s.customer_name }} · {{ s.awb }}</h1>
+<div class="card">
+  <form method="post" action="{% url 'conversation-action' c.pk %}" class="actions">{% csrf_token %}
+  {% if c.status == 'opted_out' %}<span>This customer opted out. Nobody can message them, including the desk.</span>
+  {% elif mine %}<span style="flex:1">You have this conversation. The agent is silent until you hand it back.</span><button name="action" value="release" class="plain">Hand back to the agent</button>
+  {% elif c.assigned_to %}<span style="flex:1">{{ c.assigned_to.username }} has this conversation.</span><button name="action" value="take" class="plain">Take it from them</button>
+  {% else %}<span style="flex:1">{% if c.needs_human %}Waiting for a person: {{ c.handoff_reason }}.{% else %}The agent is handling this conversation.{% endif %}</span><button name="action" value="take">Take over</button>{% endif %}
+  </form>
+  {% if mine and c.status != 'opted_out' %}
+  <form method="post" action="{% url 'conversation-action' c.pk %}" class="actions" style="margin-top:12px">{% csrf_token %}
+    <input name="text" placeholder="Write to the customer" aria-label="Write to the customer" style="flex:1" maxlength="2000" autofocus><button name="action" value="say">Send</button></form>
+  <p class="muted small">Never promise a refund, a discount or free delivery.</p>
+  <details><summary>Book a re-attempt</summary>
+    <form method="post" action="{% url 'conversation-action' c.pk %}" class="actions">{% csrf_token %}<input type="hidden" name="action" value="reattempt">
+      <select name="date" aria-label="Day">{% for d in days %}<option value="{{ d|date:'Y-m-d' }}">{{ d|date:"l j M" }}</option>{% endfor %}</select>
+      <select name="slot" aria-label="Slot">{% for slot in slots %}<option>{{ slot }}</option>{% endfor %}</select><button>Book</button></form></details>
+  <details><summary>Correct the address</summary>
+    <form method="post" action="{% url 'conversation-action' c.pk %}" class="actions">{% csrf_token %}<input type="hidden" name="action" value="address">
+      <input name="line1" placeholder="House and street" value="{{ s.address.line1|default:'' }}" required> <input name="landmark" placeholder="Landmark" value="{{ s.address.landmark|default:'' }}" required>
+      <input name="city" placeholder="City" value="{{ s.address.city|default:'' }}" required> <input name="pincode" placeholder="Pincode" value="{{ s.address.pincode|default:'' }}" pattern="[0-9]{6}" required size="8"><button>Save</button></form></details>
+  <details><summary>Payment or return</summary><div class="actions">
+    <form method="post" action="{% url 'conversation-action' c.pk %}">{% csrf_token %}<input type="hidden" name="action" value="prepaid"><button class="plain">Send a payment link</button></form>
+    <form method="post" action="{% url 'conversation-action' c.pk %}" data-confirm="Return this parcel to {{ s.brand }}?">{% csrf_token %}<input type="hidden" name="action" value="rto"><button class="danger">Confirm the return</button></form></div></details>
+  {% endif %}
+</div>
+<div id="live">{% include "rescue/_detail.html" %}</div>
+{% endblock %}

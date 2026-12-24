@@ -9,7 +9,6 @@ from django.views.decorators.http import require_GET, require_POST
 from ..agent import schedule
 from ..models import ACTIONS, LANGUAGES, REASONS, BrandConfig, Conversation, LlmCall, WriteBack
 from ..services import metrics, orchestrator
-from .api import webhook_token
 
 lead_only = user_passes_test(lambda user: user.is_staff)
 
@@ -155,4 +154,4 @@ def brands(request):
 @require_GET
 def llm_audit(request):
     page = Paginator(LlmCall.objects.order_by("-id"), 30).get_page(request.GET.get("page"))
-    return render(request, "rescue/llm.html", {"page": page, "webhook_token": webhook_token()})
+    return render(request, "rescue/llm.html", {"page": page})

@@ -1,5 +1,6 @@
 """Settings. Everything that differs between machines comes from the environment (.env.example)."""
 import os
+import tempfile
 from pathlib import Path
 
 import dj_database_url
@@ -85,6 +86,8 @@ if DATABASES["default"]["ENGINE"].endswith("sqlite3"):
         "timeout": 30,
         "init_command": "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;",
     }
+    # Tests use a real file: in-memory SQLite cannot run the simultaneous-messages test.
+    DATABASES["default"]["TEST"] = {"NAME": str(Path(tempfile.gettempdir()) / f"ndr-rescue-test-{os.getpid()}.sqlite3")}
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 LANGUAGE_CODE = "en-in"

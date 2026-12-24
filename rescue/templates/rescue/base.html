@@ -1,0 +1,33 @@
+{% load static %}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}NDR Rescue{% endblock %}</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📦</text></svg>">
+  <link rel="stylesheet" href="{% static 'rescue/app.css' %}">
+</head>
+<body>
+{% block top %}
+<div class="top">
+  <a class="logo" href="{% url 'home' %}">📦 NDR Rescue</a>
+  <nav>
+    {% if user.is_authenticated %}{% with here=request.resolver_match.url_name %}
+    <a href="{% url 'console' %}" {% if here == 'console' or here == 'conversation' %}class="on"{% endif %}>Conversations</a>
+    <a href="{% url 'metrics' %}" {% if here == 'metrics' %}class="on"{% endif %}>Metrics</a>
+    <a href="{% url 'brands' %}" {% if here == 'brands' %}class="on"{% endif %}>Brands</a>
+    {% if user.is_staff %}<a href="{% url 'llm-audit' %}" {% if here == 'llm-audit' %}class="on"{% endif %}>LLM audit</a>{% endif %}
+    {% endwith %}{% endif %}
+  </nav>
+  {% if user.is_authenticated %}
+  <form method="post" action="{% url 'logout' %}">{% csrf_token %}<span class="muted small">{{ user.username }}</span> <button class="plain">Log out</button></form>
+  {% else %}<a class="button plain" href="{% url 'login' %}">Desk login</a>{% endif %}
+</div>
+{% endblock %}
+<main>
+  {% for message in messages %}<div class="note {{ message.tags }}" role="status">{{ message }}</div>{% endfor %}
+  {% block main %}{% endblock %}
+</main>
+<script src="{% static 'rescue/console.js' %}" defer></script>
+</body>
+</html>

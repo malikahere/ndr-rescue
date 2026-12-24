@@ -35,6 +35,7 @@ class Command(BaseCommand):
             with open(name, encoding="utf-8") as handle:
                 cases += [json.loads(line) for line in handle if line.strip()]
         fake = FakeTms(*((0, 0) if options["calm"] else (0.10, 0.15)))
+        connection.settings_dict["TEST"]["NAME"] = None  # in memory
         connection.creation.create_test_db(verbosity=0, autoclobber=True)
         overrides = {} if options["llm"] else {"ANTHROPIC_API_KEY": ""}
         with fake.installed(), override_settings(**overrides):
