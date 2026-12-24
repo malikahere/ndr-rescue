@@ -77,7 +77,8 @@ TEMPLATES = [
 ]
 
 DATABASES = {
-    "default": dj_database_url.config(default=f"sqlite:///{BASE_DIR / 'db.sqlite3'}", conn_max_age=60, conn_health_checks=True)
+    # "or", not a default: hosts and CI often set the variable to an empty string
+    "default": dj_database_url.parse(env("DATABASE_URL").strip() or f"sqlite:///{BASE_DIR / 'db.sqlite3'}", conn_max_age=60, conn_health_checks=True)
 }
 if DATABASES["default"]["ENGINE"].endswith("sqlite3"):
     # IMMEDIATE takes the write lock up front, so "count then insert" in the rate limiter is atomic.
