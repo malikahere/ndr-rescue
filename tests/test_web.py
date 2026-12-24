@@ -7,6 +7,7 @@ from django.urls import reverse
 
 from rescue.models import BrandConfig, Conversation, Shipment, Tenant
 from rescue.services import metrics, orchestrator, worker
+from rescue.simulation.scoring import MONDAY
 from rescue.views.api import webhook_token
 
 from .base import RescueTestCase
@@ -213,3 +214,14 @@ class MetricsTests(RescueTestCase):
         Conversation.objects.filter(pk=second.pk).update(started_at=first.started_at + timedelta(days=1))
         second.messages.create(author="agent", text="Hello again")
         self.assertEqual((self.numbers()["contacted"], self.numbers()["rescued"]), (1, 0))
+
+    def test_the_30_minutes_run_in_contact_hours(self):
+        Tenant.objects.update(created_at=MONDAY - timedelta(days=2))
+        night, morning = MONDAY - timedelta(hours=11), MONDAY - timedelta(hours=1)  # 11 pm and 9 am; now it is 10
+        for awb, failed, contacted in (("N1", night, timedelta(hours=9, minutes=20)), ("N2", night, timedelta(hours=10)), ("N3", morning, None),
+                                       ("N4", MONDAY - timedelta(minutes=5), None)):
+            shipment = self.shipment(awb, attempted_at=failed)
+            if contacted:
+                Conversation.objects.create(shipment=shipment, started_at=failed + contacted)
+        # N1 in time at 8:20, N2 late at 9:00, N3 never contacted, N4 not due yet
+        self.assertEqual(metrics.reached_on_time(Shipment.objects.all()), {"count": 3, "pct": 33.3})

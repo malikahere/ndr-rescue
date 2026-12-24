@@ -9,7 +9,8 @@ from datetime import timedelta
 from statistics import median
 
 from django.conf import settings
-from django.db.models import Count, Exists, F, OuterRef, Q, Sum
+from django.db.models import Count, Exists, F, OuterRef, Q, Subquery, Sum
+from django.utils.timezone import localtime
 
 from .. import clock
 from ..models import REASONS, Conversation, LlmCall, Message, WriteBack
@@ -68,14 +69,26 @@ def summary(conversations):
 
 def reached_on_time(shipments):
     """Share of failures contacted within 30 minutes. Failures nobody has contacted count against us.
+    The clock runs in contact hours only: a failure at 11 pm is due at 8:30 the next morning.
     Only failures since the pilot went live count: nobody can reach last Sunday's failure in time."""
-    fresh = shipments.filter(tenant__kind="pilot", attempted_at__gte=F("tenant__created_at"), attempted_at__lte=clock.now() - ON_TIME)
+    fresh = shipments.filter(tenant__kind="pilot", attempted_at__gte=F("tenant__created_at"))
     fresh = fresh.exclude(conversations__source__in=["demo", "simulated"])
-    quick = Conversation.objects.filter(
-        shipment=OuterRef("pk"), started_at__gte=OuterRef("attempted_at"), started_at__lte=OuterRef("attempted_at") + ON_TIME
-    )
-    count = fresh.distinct().count()
-    return {"count": count, "pct": _pct(fresh.filter(Exists(quick)).distinct().count(), count) if count else None}
+    first = Conversation.objects.filter(shipment=OuterRef("pk"), started_at__gte=OuterRef("attempted_at"))
+    first = Subquery(first.order_by("started_at").values("started_at")[:1])
+    rows = [(_due(failed), contacted) for failed, contacted in fresh.distinct().annotate(first=first).values_list("attempted_at", "first")]
+    now = clock.now()
+    judged = [contacted is not None and contacted <= due for due, contacted in rows if contacted or due <= now]
+    return {"count": len(judged), "pct": _pct(sum(judged), len(judged)) if judged else None}
+
+
+def _due(failed_at):
+    opens, closes = settings.CONTACT_HOURS
+    start = localtime(failed_at)
+    if start.hour >= closes:
+        start = (start + timedelta(days=1)).replace(hour=opens, minute=0, second=0, microsecond=0)
+    elif start.hour < opens:
+        start = start.replace(hour=opens, minute=0, second=0, microsecond=0)
+    return start + ON_TIME
 
 
 def _pct(part, whole):
