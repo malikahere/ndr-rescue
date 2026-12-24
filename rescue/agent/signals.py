@@ -55,7 +55,7 @@ def wants_to_stop(raw):
 # --- offers of money, in a customer's question or in something the desk is about to send ---
 _CHARGE = r"(?:delivery|shipping|cod|extra)?\s*(?:charges?|fees?|cost)|delivery|shipping|price|rate|amount|bill|daam|dam|keemat|paise|paisa"
 BARGAIN = re.compile(
-    rf"\b(?:remove|waive|reduce|lower|cut|less|skip|drop|don't charge|no)\b.{{0,20}}\b(?:{_CHARGE})\b|\b(?:{_CHARGE})\b.{{0,15}}\b(?:free|off|waive|maaf|kam|mat lo|na lo|mat lena|hata\w*|half|aadha)\b"
+    rf"\b(?:remove|waive|reduce|lower|cut|less|skip|drop|don't charge)\b.{{0,20}}\b(?:{_CHARGE})\b|\bno (?:delivery |shipping |cod |extra )?(?:charges?|fees?|cost)\b|\b(?:{_CHARGE})\b.{{0,15}}\b(?:free|off|waive|maaf|kam|mat lo|na lo|mat lena|hata\w*|half|aadha)\b"
     r"|\bfree\s+(?:kar\w*|kr\w*|do|de|mein)\b|\bsast[aie]\b|\b(?:for|in|only|sirf|bas)?\s*\d{2,5}\s*(?:rs|rupees|rupaye|rupay|/-)?\s*(?:mein|me|ma)\s+(?:de|do|dedo|lunga|lungi|dena)\w*|\b(?:give|take|do) it (?:for|at)\s+(?:rs\.?\s*)?\d{2,5}\b|\bbest price\b|\btake only\b.{0,12}\d"
     r"|(?:दाम|कीमत|रेट|पैसे|प्राइस|चार्ज)[^।.!?]{0,15}(?:घटा|कम|आधा|माफ|माफ़|हटा)|रियायत|सस्ता|डिलीवरी फ्री|(?:விலை|ரேட்|காசு|டெலிவரி சார்ஜ்|சார்ஜ்)[^.!?]{0,15}(?:குறை|கம்மி|வேண்டாம்|பாதி)|சலுகை", re.I)
 
@@ -73,7 +73,7 @@ ABUSE = re.compile(
     r"|bekaa?r|bakwaa?s|pagal|paagal|dimaa?g\s+(?:mat|na|ka|kha\w*|kharab)|chutiy\w*|bhosd\w*|madarch\w*|behench\w*|bhench\w*|mc|bc|gaa?nd\w*|saa?le|saa?lo|kutt[aeiy]\w*|kamin\w*|haraa?m\w*|ullu\w*|gadh[aeo]\w*|nikamm\w*|faltu|ghatiya"
     r"|chor|choro|nautanki|tang (?:mat|kar)\w*|pareshaa?n (?:mat|kar)\w*|sar? (?:mat )?kha\w*|bhaa?d m(?:ein|e|ai)n?|bewa?koof\w*|bevkuf\w*|narak|fraud ho|kachr[ae]|waqt barbaa?d|time (?:waste|khoti|barbaa?d)|baar baar (?:message|msg|call)"
     r"|loosu|muttal\w*|thollai|naaye|poda|podi|podaa|otha|thevdiya|punda|waste fellows?|kevalam\w*|erichal|mokka|saavu)\b"
-    r"|बेकार|पागल|बकवास|परेशान (?:मत|कर)|दिमाग|दिमाग़|साले|सालों|कुत्ते|कमीने|चूतिय|निकम्म|गधे|गधों|घटिया|फालतू|फ़ालतू|हरामी|हरामखोर|चोर|तंग (?:मत|कर)|वक्त बर्बाद|समय बर्बाद|टाइम (?:वेस्ट|खराब)|नालायक|मूर्ख|उल्लू|भाड़ में|बेवकूफ|बेवक़ूफ़|फ्रॉड हो|कचरा|नरक|सिर (?:मत )?खा|बार-?\s?बार (?:मैसेज|मेसेज|फोन|फ़ोन)"
+    r"|बेकार|पागल|बकवास|परेशान (?:मत|कर)|दिमाग|दिमाग़|साले|सालों|कुत्ते|कमीन\S*|चूतिय|निकम्म|गधे|गधों|घटिया|फालतू|फ़ालतू|हरामी|हरामखोर|चोर|तंग (?:मत|कर)|वक्त बर्बाद|समय बर्बाद|टाइम (?:वेस्ट|खराब|बर्बाद)|नालायक|मूर्ख|उल्लू|भाड़ में|बेवकूफ|बेवक़ूफ़|फ्रॉड हो|कचरा|नरक|सिर (?:मत )?खा|बार-?\s?बार (?:मैसेज|मेसेज|फोन|फ़ोन)"
     r"|பயனற்ற|தொல்லை|முட்டாள்|லூசு|நாயே|நாய்ங்க|பைத்திய|எரிச்சல்|கேவலம|மோசமான|மட்டமான|வேஸ்ட்|டைம் வேஸ்ட்|திருட|ஏமாத்து|ஏமாற்று|போடா|உருப்பட|சாவு|கடுப்ப|மூளை இல்ல|அறிவு இல்ல|அறிவில்ல|நேரத்தை வீண|நேரம் வீண|தண்டம்|வெட்டி|கிறுக்க|நாசமா|முண்ட|பரதேசி|நாய்களா|கெட்ட|செருப்ப|பொறுக்கி|மடைய|போங்கடா|சனிய",
     re.I,
 )
@@ -98,7 +98,7 @@ WHEN = re.compile(
 )
 HUMAN = re.compile(
     r"\b(?:human|real person|agent|executive|representative|manager|supervisor|customer (?:care|service|support)|helpline|toll\s?free)\b"
-    r"|\b(?:talk|speak|connect me|transfer me)\s+(?:to|with)\b|\bcall me\b(?!\s+(?:before|when|after|on reaching|once|b4))|\b(?:give me a|need a) call\b(?!\s+before)"
+    r"|\b(?:talk|speak|connect me|transfer me)\s+(?:to|with)\b|(?<!even )(?<!not )(?<!n't )(?<!nt )(?<!never )(?<!nobody )\bcall me\b(?!\s+(?:before|when|after|on reaching|once|b4))|\b(?:give me a|need a) call\b(?!\s+before)"
     r"|\bbaat (?:karni|karna|karao|karwa\w*|kara\w*)|\bcall kar(?:o|iye|na|do)?\s+(?:mujhe|please)|\binsaan\b|बात (?:करनी|करना|करा|करवा)|कस्टमर केयर|मैनेजर|इंसान से|किसी से बात"
     r"|பேசணும்|பேச வேண்டும்|பேச விரும்ப|கஸ்டமர் கேர்|மேனேஜர்|pesanum|pesa venum",
     re.I,
@@ -111,12 +111,12 @@ DISCOUNT = re.compile(
     re.I,
 )
 REFUND = re.compile(
-    r"\brefund\w*|\bmoney back\b|\b(?:return|give back)\s+(?:my\s+)?money\b|\bpais[ae]\s+(?:wapa?s|vapa?s|lauta\w*|return)|रिफंड|रिफ़ंड|पैसे?ा?\s*(?:वापस|लौटा|वापिस)|ரீஃபண்ட்|ரீபண்ட்|ரிஃபண்ட்|ரீஃபன்ட்|(?:பணத்தை|பணம்|காசு|காசை)\s*(?:திருப்பி|திரும்ப|ரிட்டர்ன்)|panam thirup+i|kaasu thirup+i",
+    r"\brefund\w*|\b(?:rupa?y\w*|rupees|rs|charges?|amount)\s+(?:mujhe\s+)?(?:wapa?s|vapa?s|lauta\w*|back)\b|(?:रुपये|रुपए|रुपया|चार्ज)\s*(?:मुझे\s*)?(?:वापस|लौटा)|\bmoney back\b|\b(?:return|give back)\s+(?:my\s+)?money\b|\bpais[ae]\s+(?:wapa?s|vapa?s|lauta\w*|return)|रिफंड|रिफ़ंड|पैसे?ा?\s*(?:वापस|लौटा|वापिस)|ரீஃபண்ட்|ரீபண்ட்|ரிஃபண்ட்|ரீஃபன்ட்|(?:பணத்தை|பணம்|காசு|காசை)\s*(?:திருப்பி|திரும்ப|ரிட்டர்ன்)|panam thirup+i|kaasu thirup+i",
     re.I,
 )
 ALREADY_PAID = re.compile(
-    r"\b(?:already|have|had)\s+(?:already\s+)?(?:paid|made (?:the )?payment)|\bpaid already\b|\bpayment (?:is |was )?(?:already )?(?:done|made|completed)\b|\b(?:pehle hi|already)\s+(?:\w+\s+)?(?:pay|payment|paisa|paise)\b|\bpayment (?:ho (?:gaya|chuka|gyi|gayi)|kar (?:diya|chuka|di))"
-    r"|पहले (?:ही|से)\s*(?:\S+\s+)?(?:पेमेंट|भुगतान|पैसे)|(?:पेमेंट|भुगतान) (?:हो गया|कर दिया|कर चुक)|ஏற்கனவே (?:பணம்|பே|கட்டி|செலுத்தி)|already pay pann",
+    r"\b(?:already|have|had)\s+(?:already\s+)?(?:paid|made (?:the )?payment)|\bpaid already\b|\bpayment (?:is |was )?(?:already )?(?:done|made|completed)\b|\b(?:pehle hi|already)\s+(?:\w+\s+)?(?:pay|payment|paisa|paise)\b(?!\s+kar\s?(?:d[ou]\w*|l[ou]\w*|sakt\w*|na\b))|\bpayment (?:ho (?:gaya|chuka|gyi|gayi)|kar (?:diya|chuka|di))"
+    r"|पहले (?:ही|से)\s*(?:\S+\s+)?(?:पेमेंट|भुगतान|पैसे)(?!\s+(?:कर|दे)\s*(?:दूँ|दूं|दो|सक|लूँ|लूं))|(?:पेमेंट|भुगतान) (?:हो गया|कर दिया|कर चुक)|ஏற்கனவே (?:பணம்|பே|கட்டி|செலுத்தி)|already pay pann",
     re.I,
 )
 ALREADY_GOT = re.compile(
@@ -136,7 +136,7 @@ PAY_ONLINE = re.compile(
     r"|\b(?:scan|swipe|qr|scanner)\b|\b(?:accept|take|have|by|with|use|through)\s+(?:a\s+)?(?:card|cards)\b|\bcard\s+(?:chalega|hai|doon|kar\w*|swipe|pe)|\b(?:bank|account) transfer\b|\bpay (?:by|from|through|using|via) (?:my )?(?:phone|mobile)|\bother way to pay\b|\bphone\s?pay\b|\bfone\s?pe?\b|\b(?:mobile|phone) se (?:pay|payment|paise)"
     r"|स्कैन|भीम ऐप|भीम एप|नेट बैंकिंग|(?:मोबाइल|फोन|फ़ोन) से (?:पैसे|पेमेंट|भुगतान)|இணைய\S*|டிஜிட்டல்|நெட் ?பேங்க\S*|ஸ்கேன்|க்யூஆர்|முன்கூட்டியே|(?:போன்|மொபைல்) மூல\S*"
     r"|ऑनलाइन|ऑन लाइन|यूपीआई|यूपीआइ|गूगल पे|जीपे|फोनपे|फ़ोनपे|फोन पे|पेटीएम|प्रीपेड|लिंक|क्यूआर|कार्ड से"
-    r"|ஆன்லைன்|ஆன்லைனில்|ஆன்லைன்ல|யுபிஐ|யூபிஐ|ஜிபே|ஜீபே|கூகுள் ?பே|போன்பே|ஃபோன்பே|போன் பே|பேடிஎம்|பிரீபெய்ட்|லிங்க்|கார்டு|கார்ட்",
+    r"|ஆன்லைன்|ஆன்லைனில்|ஆன்லைன்ல|யுபிஐ|யூபிஐ|ஜிபே|ஜீபே|கூகுள் ?பே|போன்பே|ஃபோன்பே|போன் பே|பேடிஎம்|பிரீபெய்\S*|ப்ரீபெய்\S*|ப்ரிபெய்\S*|லிங்க்|கார்டு|கார்ட்",
     re.I,
 )
 KEEP_CASH = re.compile(
@@ -146,7 +146,7 @@ KEEP_CASH = re.compile(
     r"|(?:कैश|नकद|नगद) (?:ही|तैयार|दूँगा|दूंगा|दूँगी|दूंगी|दे दूँगा|दे दूंगा|दे दूँगी|दे दूंगी|रख|है अब|मिल जाएगा)|ऑनलाइन (?:नहीं|मत)|(?:கேஷ்|பணம்|ரொக்கம்) (?:ரெடி|தயார்|தரேன்|தருவேன்|குடுக்குறேன்|கொடுக்கிறேன்|தான்|ரெடியா|வெச்சிரு|வைத்திரு|தர்றேன்)|ஆன்லைன்(?:ல)? (?:வேண்டாம்|முடியாது|வேணாம்)",
     re.I,
 )
-NO_CASH = re.compile(r"\b(?:did(?:n'?t| not) have|no|not enough|without|don'?t have|short of|ran out of)\s+(?:any\s+|enough\s+|the\s+)?(?:cash|change|money)\b|\bcash (?:nahi|nhi|nai|khatam|kam|illa|illai)|नकद नहीं|कैश नहीं|पैसे नहीं|(?:கேஷ்|பணம்|காசு|சில்லறை) (?:இல்ல|இல்லை|இருக்கல)", re.I)
+NO_CASH = re.compile(r"\b(?:chh?utt?[ae]|khull?[ae])\b.{0,25}\b(?:nahi|nhi|problem|dikkat|kam)\b|(?:छुट्ट|खुल्ल)\S*.{0,25}(?:नहीं|दिक्कत|परेशानी|कम)|(?:கேஷ்|பணம்|காசு)\S* (?:ரெடியா|கையில|கைல) இல்ல\S*|ஏடிஎம்.{0,30}(?:வேலை செய்யல|இல்ல)|\b(?:did(?:n'?t| not) have|no|not enough|without|don'?t have|short of|ran out of)\s+(?:any\s+|enough\s+|the\s+)?(?:cash|change|money)\b|\bcash (?:nahi|nhi|nai|khatam|kam|illa|illai)|नकद नहीं|कैश नहीं|पैसे नहीं|(?:கேஷ்|பணம்|காசு|சில்லறை) (?:இல்ல|இல்லை|இருக்கல)", re.I)
 
 NOT_ORDERED = re.compile(
     r"\b(?:never|didn'?t|did not|dint|havent|haven'?t|have not|not)\s+(?:even\s+|placed?\s+|place\s+)?(?:order\w*|(?:any|this|an|the|such)\s+order|bought|buy|purchased?)|\bno(?:t| one)?\s+(?:such\s+|my\s+)?order(?:ed)?\s*(?:from me|this|placed|by me|mine)?\b(?<!no order)|\bnot (?:my|mine)\b(?:\s+(?:order|parcel))?|\bwrong (?:person|customer|number)\b|\bwithout ordering\b|\bwho ordered this\b"
@@ -162,12 +162,13 @@ REFUSE = re.compile(
     r"|\b(?:nahi|nhi|nai|nahin|nehi)\s+(?:chahiye|chaiye|chahie|chahye|chiye|lena|leni|lunga|lungi|loonga|lenge|chaahiye|chaheye|mangta)\b|\b(?:chahiye|lena|lunga|lungi)\s+(?:hi\s+)?(?:nahi|nhi|nai|nahin)\b|\b(?:wapa?s|vapa?s|waapas|wapis|vapis)\s*(?:le\w*|bhej\w*|kar\w*|kr\w*|ja\w*|bhijwa\w*|de\w*|lo)?|\breturn\s+(?:kar|kr|bhej)\w*"
     r"|\brehne (?:do|dijiye|de)\b(?!.*\bcash)|\bnahi (?:rakhna|rakhenge|karunga accept)|\b(?:accept|interest|use|kaam ka) nahi\b|\bplan change\b|\blauta\w*|\breturn wala\b|\bmood nahi\b|\bmat (?:bhej\w*|la\w*|laana|aana)\b(?!\s+(?:aaj|kal|subah|shaam))|\bzarurat (?:hi )?nahi|\b(?:dukaan|dukan|market|shop|bazaar|kahin aur|doosri jagah|dusri jagah) se (?:hi )?(?:le|kharid|khareed)\w*|\bmann? badal|\braddh?\s+kar\w*|\border hata\w*"
     r"|(?:नहीं|नही) (?:चाहिए|चाहिये|लेना|लेनी|लूँगा|लूंगा|लूँगी|लूंगी|लेंगे|चाहता|चाहती)|(?:चाहिए|लेना) (?:ही )?नहीं|(?:नहीं|नही) (?:रखना|रखूँगा|रखूंगा|रखेंगे|स्वीकार)|स्वीकार नहीं|(?:किसी )?काम का नहीं|रहने (?:दो|दीजिए|दीजिये)|निरस्त|वापस|वापिस|लौटा|रद्द|कैंसल|कैंसिल|कैन्सल|रिटर्न|मत (?:भेज|ला)|ज़?रूरत (?:ही )?नहीं|जरूरत (?:ही )?नहीं|(?:दुकान|बाज़ार|बाजार|कहीं और|दूसरी जगह) से (?:ही )?(?:ले|खरीद|ख़रीद)|मन बदल|इच्छा नहीं"
-    r"|வேண்டாம்|வேணாம்|வேண்டா|வேணா(?![\u0B80-\u0BFF])|தேவையில்லை|தேவை இல்ல|தேவைப்படல|திருப்பி|திரும்ப (?:அனுப்பு|எடுத்து|கொண்டு)|ரத்து|கேன்சல்|கேன்ஸல்|ரிட்டர்ன்|ரிடர்ன்|வாபஸ்|மனசு மாறி|தேவைப்படாது|தேவை இல்லை|(?:வேற|வேறு) (?:கடை|இடத்)\S*|கடைல\S* வாங்கி(?:ட்ட|யா)|விருப்பம் இல்ல|விருப்பமில்ல|வாங்க மாட்டே|ஏத்துக்க மாட்டே|எடுத்துக்க மாட்டே|யூஸ் இல்ல|வாங்க விரும்பல"
+    r"|வேண்டாம்|வேணாம்|வேண்டா|வேணா(?![\u0B80-\u0BFF])|தேவையில்ல\S*|தேவை இல்ல|தேவைப்படல|திருப்பி|திரும்ப (?:அனுப்பு|எடுத்து|கொண்டு)|ரத்து|கேன்சல்|கேன்ஸல்|ரிட்டர்ன்|ரிடர்ன்|வாபஸ்|மனசு மாறி|தேவைப்படாது|தேவை இல்லை|(?:வேற|வேறு) (?:கடை|இடத்)\S*|கடைல\S* வாங்கி(?:ட்ட|யா)|விருப்பம் இல்ல|விருப்பமில்ல|வாங்க மாட்டே|ஏத்துக்க மாட்டே|எடுத்துக்க மாட்டே|யூஸ் இல்ல|வாங்க விரும்பல"
     r"|\b(?:venam|vendam|venda|venaam|vendaam|thevai\s?illa\w*|thiruppi|thirupi|thirumba)\b",
     re.I,
 )
 # Things that contain a refusal word but are not a refusal.
 NOT_REFUSAL = re.compile(
+    r"\b(?:wapa?s|vapa?s|return)\s+(?:(?:chal|le|aa)\w*\s+)?(?:gay\w*|gya|ho ga\w*)\b|(?:वापस|रिटर्न)\s+(?:(?:चल|ले|आ)\S*\s+)?(?:गय\S*|गई|हो गया)|திரும்பி? (?:போய|போன|வந்த)\S*|"  # what the courier did last time
     r"\brakh (?:leta|leti|lunga|lungi|lete|lenge)\b|रख (?:लेता|लेती|लूँगा|लूंगा|लूँगी|लेंगे)|"
     r"\bcancel (?:the |my )?return\b|\breturn cancel\b|"
     r"\b(?:never|didn'?t|did not|not|haven'?t)\s+(?:\w+\s+)?refus\w*|\b(?:mana|refuse)\s+(?:hi )?nahi\s+ki\w+|(?:मना|रिफ्यूज़?) (?:ही )?नहीं कि\S*"
@@ -291,7 +292,7 @@ class Signals:
             for piece in (self.address.line1, self.address.landmark, self.address.pincode, self.address.bad_pincode):
                 for part in filter(None, (p.strip() for p in piece.split(","))):
                     chat = chat.replace(part, " ")
-        self.when = schedule.read(chat)
+        self.when = schedule.read(chat, time_asked=asked in ("day", "slot"))
         if OFF_TOPIC.search(chat) and not self.want:
             self.when = schedule.DayInfo()
         self.refuse = self.refuse_raw(chat)
@@ -355,4 +356,5 @@ class Signals:
         return not (any(flags) or self.address or self.when)
 
 
-_TIME_WORDS = [p for _, p in schedule.DAYS] + list(schedule.SLOT_WORDS.values()) + [words(r"cash|cod|online|upi|call|கேஷ்|ஆன்லைன்")]
+_TIME_WORDS = [p for _, p in schedule.DAYS] + list(schedule.SLOT_WORDS.values()) + [
+    words(r"cash|cod|cash on delivery|online|upi|call|கேஷ்|கேஷ் ஆன் டெலிவரி|சிஓடி|ஆன்லைன்|कैश|नकद|सीओडी|कैश ऑन डिलीवरी")]

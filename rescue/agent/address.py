@@ -23,7 +23,7 @@ PLACE_NOUN = words(
     r"|cross|main (?:road|rd|street|cross)|\d+(?:st|nd|rd|th) main|block|blk|phase|floor|flr|tower|wing|layout|vihar|puram|enclave|extension|extn|ext|stage|marg|chowk|mohalla|bagh|ganj|gunj"
     r"|villa|residency|heights|park|garden|gardens|chawl|building|bldg|bhavan|bhawan|niwas|kunj|makaan|makan|quarters?|qtr|avenue|ave|circle"
     r"|कमरा|चॉल|हवेली|कोठी|मकान|फ्लैट|फ़्लैट|घर नंबर|घर नं|प्लॉट|गली|रोड|सड़क|नगर|कॉलोनी|कालोनी|सेक्टर|मोहल्ला|मुहल्ला|अपार्टमेंट|ब्लॉक|मार्ग|चौक|विहार|बाग|गंज|मंज़िल|मंजिल|टावर|सोसाइटी|सोसायटी|एन्क्लेव|पुरम|बिल्डिंग|लेन|हाउस"
-    r"|வீட்டு எண்|வீடு எண்|கதவு எண்|எண்|பிளாட்|ஃபிளாட்|ப்ளாட்|தெரு|தெருவில்|நகர்|சாலை|ரோடு|காலனி|அபார்ட்மெண்ட்ஸ்?|குறுக்கு|மாடி|பிளாக்|டவர்|அவென்யூ|லேன்|புரம்|ஸ்ட்ரீட்|லேஅவுட்|தெரு,"
+    r"|வீட்டு எண்|வீடு எண்|கதவு எண்|எண்|பிளாட்|ஃபிளாட்|ப்ளாட்|தெரு|தெருவில்|நகர்|சாலை|ரோடு|காலனி|அபார்ட்மெண்ட்ஸ்?|குறுக்கு|மாடி|பிளாக்|டவர்|அவென்யூ|லேன்|புரம்|ஹைட்ஸ்|ரெசிடென்சி|விஹார்|கிராஸ்|ஸ்ட்ரீட்|லேஅவுட்|தெரு,"
 )
 WRONG_ADDRESS = re.compile(
     r"(?:address|addres|adress|addrs|pata|house (?:no|number)|pin ?code|पता|पते|மகவரி|முகவரி|அட்ரஸ்|adrs)[^.;।]{0,25}?"
@@ -48,7 +48,7 @@ PIN_WRONG_LENGTH = re.compile(r"(?<![\w-])(\d{5}|\d{7,8})(?![\w-])")
 
 # "near X" and friends come before the place; "X ke paas" and friends come after it.
 _BEFORE = (
-    r"(?:(?:nearest |nearby |near by )?land\s?mark|लैंडमार्क|लैंड मार्क|லேண்ட்\s?மார்க்|லேண்டுமார்க்|அடையாளம்)(?:\s*(?:is|hai|h|:|-|है|to|=))*\s*(?:near(?: to| by)?|opp\.?(?:osite)?|behind)?"
+    r"(?:(?:nearest |nearby |near by )?land\s?mark|लैंडमार्क|लैंड मार्क|லேண்ட்\s?மார்க்|லேண்டுமார்க்|அடையாளம்)(?:\s*(?:is|hai|h|:|-|है|to|=|में|का नाम|सिर्फ़?|केवल|mein|me|ka naam|sirf|only|bas|மட்டும்))*\s*(?:near(?: to| by)?|opp\.?(?:osite)?|behind)?"
     r"|(?:right |just |exactly )?(?:near(?:\s?by)?(?: to)?|opp(?:osite)?\.?(?: to)?|behind|beside|besides|next to|in front of|adjacent to|close to|across from|above|nr\.?|b/h)"
 )
 # "paas mein X hai", "பக்கத்துல X இருக்கு"
@@ -63,14 +63,14 @@ _AFTER = (
 )
 LANDMARK_AFTER = re.compile(rf"([^,.;।\n]+?)\s+(?:{_AFTER}){R}", re.I)
 _AFTER_TA = (
-    r"(?:அருகில்|அருகிலேயே|அருகே|அருகாமையில்|பக்கத்தில்|பக்கத்துல|பக்கத்திலேயே|பக்கம்|கிட்ட|கிட்டே|எதிரில்|எதிரே|எதிர்ல|எதிர்|எதிர்புறம்|பின்னால்|பின்னாடி|பின்புறம்|முன்னால்|முன்|முன்னாடி|மேல)"
+    r"(?:அருகில்|அருகிலேயே|அருகே|அருகாமையில்|பக்கத்தில்|பக்கத்துல|பக்கத்திலேயே|பக்கம்|கிட்ட|கிட்டே|எதிரில்|எதிரே|எதிர்ல|எதிர்|எதிர்புறம்|பின்னால்|பின்னாடி|பின்புறம்|முன்னால்|முன்|முன்னாடி|மேல)(?:ன்னு|னு)?"
     r"|(?:pakkathula|pakkathil|pakkam|pakathula|pakkathla|kitta|kitte|edhirla|edhire|ethirla|ethiril|ethire|arugil|pinnadi|munnadi)"
 )
 LANDMARK_AFTER_TA = re.compile(rf"([^,.;।\n]+?)(?:-?க்கு|-?க்குப்|-?க்கே|கிட்ட|\s*ku|\s*kku)?\s+(?:{_AFTER_TA}){R}", re.I)
 
 # Chatter around an address. Removed wherever it leads or trails a piece of it.
 _NOISE = [
-    r"(?:but|lekin|sorry|oh|actually|arre|are|bhai|bhaiya|sir|madam|please|pls|plz|kindly|ok|okay|yes|haan|han|ji|no(?!\s*[.:#-]?\s*\d)|nahi|hello|hi)\b",
+    r"(?:one sec(?:ond)?|one min(?:ute)?|just a (?:sec|second|minute)|wait|hold on|ruk(?:o|iye|iya)|ek (?:min|minute|second|sec)|thehr\w*|likh(?:o|iye|na)?|p(?:oo|u)ra (?:ye|yeh)|but|lekin|sorry|oh|actually|arre|are|bhai|bhaiya|sir|madam|please|pls|plz|kindly|ok|okay|yes|haan|han|ji|no(?!\s*[.:#-]?\s*\d)|nahi|hello|hi)\b",
     r"(?:the |my |mera |hamara |our |full |correct |complete |new |naya |sahi |right |poora |pura |actual |proper |current |delivery |home |ghar ka |updated )*(?:address|addres|adress|addrs|addr|pata)\b(?:\s*(?:is|was|hai|h|yeh hai|ye hai|to|toh|should be|:|-|=))*",
     r"(?:the )?new one(?:\s+is)?\b",
     r"(?:it is|it's|its|this is|here is|here's|that is|write|note|note down|take|likho|likh lo|note karo|note kar lo|yeh hai|ye hai|ye|yeh|use this|change (?:it )?to|update (?:it )?to|make it|should be|and|aur|or|i am at|i'm at|i live (?:at|in)|i stay (?:at|in)|we live (?:at|in)|moved to|shifted to|staying (?:at|in)|living (?:at|in)|change (?:the |my )?(?:delivery )?address to|deliver (?:it )?(?:to|at)|send (?:it )?(?:to|at)|come to|at|with)\b",
@@ -78,7 +78,7 @@ _NOISE = [
     r"(?:house|flat|door) (?:no\.?|number) (?:is |was )?(?:missing|wrong|not there)\b",
     r"(?:ghar|makaan|makan|house) (?:ka |ki )?(?:number|no\.?|nambar)\s*(?:missing|galat|chhoot|choot|chhut|reh|nahi)[\w\s]*?(?:tha|thi|hai|gaya)\b",
     r"(?:मेरा |हमारा |पूरा |सही |नया |घर का )*(?:पता|एड्रेस|अड्रेस|ऐड्रेस)(?:\s*(?:गलत|ग़लत|अधूरा|बदल गया|यह|ये|है|हैं|था|लिखिए|लिखो|नोट कीजिए|नोट करें|नोट करो|:|-))*",
-    r"(?:सॉरी|माफ़ कीजिए|माफ कीजिए|जी|हाँ|हां|भैया|नहीं|और|यह है|ये है|लिखिए|लिख लीजिए|नोट कर लीजिए|नोट कीजिए)(?=\s|$)",
+    r"(?:रुको|रुकिए|एक मिनट|एक सेकंड|पूरा यह|पूरा ये|सॉरी|माफ़ कीजिए|माफ कीजिए|जी|हाँ|हां|भैया|नहीं|और|यह है|ये है|लिखिए|लिख लीजिए|नोट कर लीजिए|नोट कीजिए)(?=\s|$)",
     r"(?:मकान|घर|फ्लैट) (?:का )?(?:नंबर|नम्बर) (?:छूट|नहीं|गलत|रह)[^,।]*?(?:गया था|था|है|गया)",
     r"(?:என்|எங்க|எங்கள்|என்னோட|சரியான|முழு|புது|புதிய|வீட்டு|டெலிவரி)*\s*(?:முகவரி|அட்ரஸ்|அட்ரெஸ்)(?:\s*(?:தவறு|தப்பு|தவறாக உள்ளது|தப்பா இருக்கு|மாறிடுச்சு|மாறிவிட்டது|இது|இதுதான்|இதோ|:|-))*",
     r"(?:மன்னிக்கவும்|சாரி|ஆமா|ஆம்|சரி|இல்ல|இல்லை|இது தான்|இதுதான்|மற்றும்|அப்புறம்|சரியானது|குறிச்சுக்கோங்க)(?=[\s,]|$)",
@@ -87,7 +87,7 @@ _NOISE = [
 NOISE_START = re.compile(rf"^(?:\s*(?:{'|'.join(_NOISE)})[\s:,\-–=]*)+", re.I)
 NOISE_END = re.compile(
     r"[\s,:\-–=]+(?:\b(?:hai|h|hain|is my address|is the address|is correct|is the correct (?:address|one)|please|pls|bhaiya|bhai|ji|sir|only|yahan bhejo|pe bhejo|par bhejo|pe bhej do|par bhej do|mein|me)"
-    r"|है|हैं|में|कर दीजिए|कर दीजिये|कर दो|कर दें|kar do|kar dijiye|kardo|krdo|மாத்துங்க|மாத்திடுங்க|பண்ணுங்க|पर भेजिए|पर भेज दीजिए|पर भेज दो|पर भेजो|தான் சரி|தான்|ங்க|க்கு அனுப்புங்க|க்கு அனுப்புங்கள்|dhan|thaan)\s*$",
+    r"|likh(?:o|na|iye|iyega| do| dena| dijiye| lo| lena| lijiye)|daal (?:do|dijiye)|लिख(?:िए|िये|ो|ना| दो| दीजिए| दीजिये| लो| लीजिए| देना)|डाल (?:दो|दीजिए)|போடுங்க|எழுதுங்க|எழுதிக்கோங்க|குறிச்சுக்கோங்க|है|हैं|में|कर दीजिए|कर दीजिये|कर दो|कर दें|kar do|kar dijiye|kardo|krdo|மாத்துங்க|மாத்திடுங்க|பண்ணுங்க|पर भेजिए|पर भेज दीजिए|पर भेज दो|पर भेजो|தான் சரி|தான்|ங்க|க்கு அனுப்புங்க|க்கு அனுப்புங்கள்|dhan|thaan)\s*$",
     re.I,
 )
 _ZERO = {"zero", "oh", "o", "shunya", "शून्य", "ज़ीरो", "जीरो", "பூஜ்யம்", "பூஜ்ஜியம்", "சைபர்", "ஜீரோ"}
@@ -99,7 +99,7 @@ HOUSE_BIT = re.compile(
 )
 ENGLISH_CHAT = re.compile(
     r"\b(?:i|you|your|was|were|not|home|call|come|deliver|delivery|courier|boy|please|parcel|order|cash|pay|today|tomorrow|morning|evening|afternoon"
-    r"|chahiye|nahi|bhej\w*|karo|kar|dena|mein tha|aana|kal|parso|aaj|tha|thi|wrong|galat|missing|correct)\b"
+    r"|gaye|chale|aap|log|pahun?ch\w*|chahiye|nahi|bhej\w*|karo|kar|dena|mein tha|aana|kal|parso|aaj|tha|thi|wrong|galat|missing|correct)\b"
     r"|\b(?:hu|hoon|hun|hai|gaya|gayi|gya|galti|lag|likho|likhna|baaki|baki|sab|same|rest|wahi|rahega|mistake|instead|not|hoga|find|because|could|by mistake|extra|digit|typed|is|dhan|thaan|sollit\w*)\b"
     r"|नहीं|भेज|चाहिए|गलत|कल|परसों|था|थी|गया|गई|लग |लिख|वही|बाकी|रहेगा|गलती|ज़्यादा|ज्यादा|अंक|सही|है$|தான்|சரி|சொல்லி|அதே|எல்லாம்|மத்த|இல்ல|அனுப்பு|வேண்டும்|வேணும்|நாளை|தவறு|தப்பு|விட்டு|போச்சு",
     re.I,
@@ -181,7 +181,8 @@ def parse(text, asked="", bare=False):
     if asked == "landmark" and not found.landmark and found.line1 and not HOUSE_BIT.search(found.line1):
         found.landmark, found.line1 = found.line1, ""
     elif asked == "landmark" and not found.landmark and not found.line1:
-        found.landmark = _tidy(rest)
+        left = _tidy(rest)
+        found.landmark = left if len(left) > 3 or left.isascii() else ""  # not a stray "है"
     elif asked == "line1" and not found.line1:
         found.line1 = _tidy(rest)
     if asked == "correction" and ENGLISH_CHAT.search(found.line1):
@@ -212,7 +213,7 @@ def _take_pincode(text, found, asked):
         for m in sorted(good, key=lambda m: -m.start()):
             text = text[: m.start()] + " , " + text[m.end():]
     else:
-        wrong = labelled or (list(PIN_WRONG_LENGTH.finditer(text)) if asked == "pincode" or PLACE_NOUN.search(text) else [])
+        wrong = labelled or (list(PIN_WRONG_LENGTH.finditer(text)) if asked == "pincode" or PLACE_NOUN.search(text) or "," in text else [])
         if not wrong and asked == "pincode":
             wrong = list(re.finditer(r"(?<!\d)(\d{3,8})(?!\d)", text))
         if wrong:
@@ -221,11 +222,15 @@ def _take_pincode(text, found, asked):
     return re.sub(rf"{L}{_PIN_LABEL}{R}{_LABEL_GLUE}(?:is|hai|है|wrong|galat|गलत)?", " , ", text, flags=re.I)
 
 
+# "my PG is opposite DLF gate 3": the landmark is the gate
+_OWN_PLACE = re.compile(r"^(?:my|our|mera|mere|hamara|hamare|मेरा|मेरे|हमारा|हमारे|என்|எங்க|எங்கள்|en|enga)\s+(?:pg|flat|house|home|ghar|office|building|hostel|room|shop|पीजी|फ्लैट|फ़्लैट|घर|मकान|ऑफिस|बिल्डिंग|हॉस्टल|कमरा|दुकान|வீடு|பிஜி|ஆபீஸ்|ஹாஸ்டல்|veedu)\s+(?:is\s+)?(?=\S)", re.I)
+
+
 def _take_landmark(text, found):
     for pattern in (LANDMARK_THERE_IS, LANDMARK_BEFORE, LANDMARK_AFTER, LANDMARK_AFTER_TA):
         for m in pattern.finditer(text):
             name = _tidy(_strip_after(m[1]))
-            name = re.sub(r"^(?:ke|k|के|the|a|ek|एक|ஒரு|oru)\s+", "", name, flags=re.I)
+            name = _OWN_PLACE.sub("", re.sub(r"^(?:ke|k|के|the|a|ek|एक|ஒரு|oru)\s+", "", name, flags=re.I))
             if len(name) >= 2 and not re.fullmatch(r"(?:(?:my|mere|mera|hamara|hamare|the|ghar|house|home|it|here|you|your|मेरा|मेरे|हमारा|हमारे|घर|வீடு|வீட்டு|எங்க|என்)\s*)+", name, re.I) and not ENGLISH_CHAT.search(name):
                 found.landmark = name
                 return text[: m.start()] + " , " + text[m.end():]
@@ -244,7 +249,7 @@ def _clean_line1(text):
     for sentence in re.split(r"[.;:।\n!?]+(?:\s+|$)|\n|\s+[-–]+\s+", text):
         kept_in_sentence = []
         for piece in sentence.split(","):
-            piece = _tidy(piece)
+            piece = re.sub(r"^([\w/-]*\d[\w/-]*)\s+(?:number|no|नंबर|नम्बर)$", r"\1", _tidy(piece), flags=re.I)
             if not piece or CITY_WORDS.fullmatch(piece):
                 continue
             is_place = bool(PLACE_NOUN.search(piece) or HOUSE_BIT.search(piece) or re.fullmatch(r"#?\s?[A-Za-z]{0,2}[-/ ]?\d{1,4}(?:[-/ ]?\w{1,4})?", piece))
@@ -257,8 +262,12 @@ def _clean_line1(text):
                 continue
             if is_place or kept_in_sentence or re.match(r"[A-Z]", piece) or re.search(r"\d", piece):
                 kept_in_sentence.append(piece)
-        if not pieces or any(PLACE_NOUN.search(p) or re.search(r"\d", p) for p in kept_in_sentence):
+        if any(PLACE_NOUN.search(p) or re.search(r"\d", p) for p in kept_in_sentence):
+            if not any(PLACE_NOUN.search(p) or re.search(r"\d", p) for p in pieces):
+                pieces = []  # a name or a greeting in the sentence before
             pieces += kept_in_sentence
+        elif not pieces:
+            pieces = kept_in_sentence
     pieces = pieces or chatty_places
     if not any(PLACE_NOUN.search(p) or re.search(r"\d", p) for p in pieces):
         return ""

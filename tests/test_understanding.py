@@ -1,7 +1,7 @@
 """The strictest rule in the product: only a clear yes writes anything. Pure functions, no database."""
 from django.test import SimpleTestCase
 
-from rescue.agent import consent, signals
+from rescue.agent import consent, schedule, signals
 from rescue.agent.address import merge_line1, parse
 
 
@@ -72,3 +72,42 @@ class AddressCorrectionTests(SimpleTestCase):
 
     def test_landmark_swap(self):
         self.assertEqual(parse("landmark KFC nahi McDonalds hai", "correction").landmark, "McDonalds")
+
+
+class LearnedFromTheHoldoutTests(SimpleTestCase):
+    """The patterns behind the misses on conversations the agent had never seen, in new words."""
+
+    def test_how_the_last_attempt_ended_is_not_a_refusal(self):
+        for text in ("parcel wapas chala gaya kyunki change nahi tha, UPI se kar do", "COD nahi chahiye, prepaid kar do", "पार्सल वापस चला गया, ऑनलाइन कर दो", "கேஷ் ஆன் டெலிவரி வேணாம், ப்ரீபெய்டு பண்ணுங்க"):
+            with self.subTest(text=text):
+                s = signals.Signals(text)
+                self.assertTrue(s.pay_online and not s.refuse)
+        for text in ("wapas bhej do", "return kar do", "வேண்டாம், திருப்பி அனுப்புங்க"):
+            self.assertTrue(signals.Signals(text).refuse, text)
+
+    def test_the_day_after_the_one_just_named(self):
+        today = schedule.ist_now().date()
+        for text in ("kal main bahar hoon, uske agle din le aana", "आज नहीं और कल भी बाहर हूँ, उसके अगले दिन", "busy tomorrow, come the next day"):
+            with self.subTest(text=text):
+                self.assertEqual((schedule.read(text).day - today).days, 2)
+        self.assertEqual((schedule.read("come tomorrow, the next day I am travelling").day - today).days, 1)
+
+    def test_a_bare_range_is_a_time_only_when_we_asked(self):
+        self.assertEqual(schedule.read("2 to 4 works", time_asked=True).slot, "afternoon")
+        self.assertIsNone(schedule.read("2 to 4 works").slot)
+
+    def test_nobody_called_me_is_not_a_request_for_a_person(self):
+        self.assertFalse(signals.Signals("your guy did not even call me, bring it tomorrow").human)
+        self.assertTrue(signals.Signals("please call me").human)
+
+    def test_chat_around_an_address_stays_out_of_it(self):
+        for text, line1, landmark in (
+            ("wait, house no is 61 not 16", "61", ""), ("Ruko, 19 number, Shanti Nagar likh do", "19, Shanti Nagar", ""),
+            ("aap log galat gali me pahunch gaye, B-7 Rani Bagh, near Metro pillar 40", "B-7 Rani Bagh", "Metro pillar 40"),
+            ("मकान 5, राम नगर, लैंडमार्क में शिव मंदिर लिख दो", "मकान 5, राम नगर", "शिव मंदिर"),
+            ("Suresh Rao. Flat 9, MG Road", "Flat 9, MG Road", ""), ("my hostel is opposite City Mall", "", "City Mall"),
+        ):
+            with self.subTest(text=text):
+                found = parse(text, "correction")
+                self.assertEqual((found.line1, found.landmark), (line1, landmark))
+

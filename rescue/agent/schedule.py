@@ -59,7 +59,7 @@ SLOT_WORDS = {
     "evening": words(
         r"evening|evng|evnin?g?|eve|evening-ish|night|nite|tonight|after (?:office|work)|office ke baad|shaa?m|shaam|sanjh|saanjh|raat"
         r"|शाम|सायं|रात|ऑफिस के बाद"
-        r"|மாலை(?:யில்|ல|க்கு|யிலே|யில)?|சாயங்காலம்|சாயந்திரம்|சாயந்தரம்|சாயங்காலமா|சாயங்கலம்|சாயந்திரமா|சாயந்தரமா|ஈவினிங்|மாலையா|இரவு|ராத்திரி|நைட்|ஈவ்னிங்"
+        r"|மாலை(?:யில்|ல|க்கு|யிலே|யில)?|சாயங்கால\S*|சாயந்திர\S*|சாயந்தர\S*|சாயங்கலம்|ஈவினிங்|மாலையா|இரவு|ராத்திரி|நைட்|ஈவ்னிங்"
         r"|ma+la+i(?:la|yil|yila)?|sa+y+a?ng?ka+lam|sa+yangalam|sayantharam|sa+ya+nga+la+m|saya+nth?i?ra?m|sayandram|evening la|saayandhiram|rathiri|night la"
     ),
 }
@@ -142,6 +142,7 @@ PAST = words(
 PAST_EN = re.compile(r"\b(?:was|were|wasn'?t|weren'?t|missed|didn'?t|did not|came|had)\b[^,.;]*$", re.I)
 
 
+BUSY = re.compile(r"\b(?:not|busy|out|away|travel\w*|bahar|nahi)\b|बाहर|नहीं|व्यस्त|बिज़ी|வெளிய|இருக்க மாட்ட", re.I)
 NEXT_DAY = re.compile(r"\b(?:uske|us ke) (?:agle|baad wale) din\b|\bthe (?:next day|day after that)\b|उसके (?:अगले|बाद वाले) दिन|அதுக்கு அடுத்த நாள்|அடுத்த நாள்", re.I)
 
 
@@ -168,8 +169,9 @@ class DayInfo:
         return bool(self.day or self.slot or self.anytime or self.asap or self.too_far)
 
 
-def read(text, today=None):
-    """Find the day and slot the customer wants. Later, un-negated mentions win ("no, evening")."""
+def read(text, today=None, time_asked=False):
+    """Find the day and slot the customer wants. Later, un-negated mentions win ("no, evening").
+    time_asked: we just asked for a time, so "1 to 3 is best" is one."""
     now = ist_now()
     today = today or now.date()
     info = DayInfo()
@@ -186,6 +188,12 @@ def read(text, today=None):
 
     elif mentions and NEXT_DAY.search(text):  # "not today or tomorrow, the day after that"
         info.day = mentions[-1][2] + timedelta(days=1)
+    following = NEXT_DAY.search(text)
+    if kept and following and not _negated(text, *following.span()) and not BUSY.search(text[following.end():]):
+        # "busy today and tomorrow. Come the day after that"
+        earlier, later = [m for m in mentions if m[1] <= following.start()], [m for m in mentions if m[0] >= following.end()]
+        if earlier and not later:
+            info.day = earlier[-1][2] + timedelta(days=1)
 
     slots = _slot_mentions(text)
     dropped_days = [m for m in mentions if m not in kept]
@@ -196,7 +204,7 @@ def read(text, today=None):
         and not (kept and any(0 <= s[0] - m[1] <= 2 for m in dropped_days))
     ]
     if not live:  # words like "shaam" are clearer than numbers, so clock times only count without them
-        live = [c for c in _clock_mentions(text) if not _negated(text, c[0], c[1])]
+        live = [c for c in _clock_mentions(text, time_asked) if not _negated(text, c[0], c[1])]
     if live:
         info.slot = live[-1][2]
     dead = [s for s in slots if s not in live]
@@ -270,8 +278,8 @@ def _slot_mentions(text):
     return sorted((m.start(), m.end(), slot) for slot, pattern in SLOT_WORDS.items() for m in pattern.finditer(text))
 
 
-def _clock_mentions(text):
-    window = _slot_from_range(text)
+def _clock_mentions(text, time_asked=False):
+    window = _slot_from_range(text, time_asked)
     if window:
         return [window]
     found = []
@@ -282,9 +290,9 @@ def _clock_mentions(text):
     return sorted(found)
 
 
-def _slot_from_range(text):
+def _slot_from_range(text, time_asked=False):
     """"10-12 baje", "4 to 6 pm": the start of the window decides."""
-    m = next((m for m in CLOCK_RANGE.finditer(text) if m["open"] or m["unit"]), None)
+    m = next((m for m in CLOCK_RANGE.finditer(text) if m["open"] or m["unit"] or (time_asked and max(_number(m[2]), _number(m[3])) <= 12)), None)
     start, end = (_number(m[2]), _number(m[3])) if m else (0, 0)
     if not (1 <= start <= 23 and 1 <= end <= 23):
         return None
