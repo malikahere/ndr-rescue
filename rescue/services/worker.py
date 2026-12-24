@@ -10,7 +10,7 @@ from django.conf import settings
 from django.db.models import Exists, OuterRef
 
 from .. import clock
-from ..models import Conversation, Lease, Shipment, Tenant, TmsCall, WriteBack
+from ..models import Conversation, Lease, Message, Shipment, Tenant, TmsCall, WriteBack
 from ..tms import TmsClient, TmsError, TmsUnavailable, create_sandbox_tenant
 from . import demo, ingest, orchestrator, timeline
 
@@ -47,6 +47,16 @@ def tick(holder):
     return True
 
 
+def has_work_soon():
+    """Is anything happening that deserves another look in seconds rather than minutes?"""
+    recent = clock.now() - timedelta(minutes=5)
+    return (
+        WriteBack.objects.filter(status=WriteBack.PENDING).exists()
+        or Message.objects.filter(created_at__gt=recent).exists()
+        or Lease.objects.filter(name="poll", until=None).exists()
+    )
+
+
 def poll_feed():
     tenant = pilot_tenant()
     if not tenant or not Lease.take("poll", clock.now().isoformat(), settings.POLL_SECONDS):
@@ -64,7 +74,10 @@ def open_conversations():
     if not tenant or not in_contact_hours():
         return
     talked = Conversation.objects.filter(shipment=OuterRef("pk"))
-    waiting = Shipment.objects.filter(tenant=tenant, tms_status="NDR", opted_out=False).filter(~Exists(talked))
+    oldest = clock.now() - timedelta(hours=settings.MAX_FAILURE_AGE_HOURS)  # older parcels are already going back
+    waiting = Shipment.objects.filter(
+        tenant=tenant, tms_status="NDR", opted_out=False, attempted_at__gt=oldest
+    ).filter(~Exists(talked))
     for shipment in waiting.order_by("-attempted_at")[: settings.MAX_NEW_CONVERSATIONS_PER_TICK]:
         orchestrator.start(shipment, "live", background=True)
 

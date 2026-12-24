@@ -22,5 +22,6 @@ urlpatterns = [
     path("api/eval/conversations", api.eval_start, name="eval-start"),
     path("api/eval/conversations/<str:conversation_id>/messages", api.eval_message, name="eval-message"),
     path("api/tms/webhook/<str:token>/", api.tms_webhook, name="tms-webhook"),
+    path("ping", api.ping, name="ping"),
     path("healthz", api.health, name="health"),
 ]

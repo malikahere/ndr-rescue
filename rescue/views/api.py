@@ -13,7 +13,7 @@ from django.views.decorators.http import require_GET, require_POST
 from .. import clock, crypto
 from ..agent import llm
 from ..models import Conversation, Lease, LlmCall, Shipment, Tenant, WriteBack
-from ..services import ingest, orchestrator, worker
+from ..services import ingest, nudge, orchestrator, worker
 from ..tms import TmsClient, TmsError, TmsUnavailable
 
 log = logging.getLogger(__name__)
@@ -115,6 +115,13 @@ def tms_webhook(request, token):
         except (TmsError, TmsUnavailable):
             log.warning("webhook: could not read back an event; the next poll will find it")
     Lease.objects.filter(name="poll").update(until=None)  # poll on the next tick
+    nudge.wake_worker()
+    return JsonResponse({"ok": True})
+
+
+@require_GET
+def ping(request):
+    """For uptime monitors. Does not touch the database, so the database may sleep."""
     return JsonResponse({"ok": True})
 
 

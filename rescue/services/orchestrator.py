@@ -10,7 +10,7 @@ from .. import clock
 from ..agent import brain, language, llm, replies, schedule
 from ..models import BrandConfig, Conversation, Message, Pincode, WriteBack
 from ..tms import TmsClient, TmsError, TmsUnavailable
-from . import optout, timeline, writeback
+from . import nudge, optout, timeline, writeback
 
 log = logging.getLogger(__name__)
 
@@ -27,6 +27,7 @@ def send(conversation, text, author="agent"):
 
 def _store(conversation, text, author):
     message = Message.objects.create(conversation=conversation, author=author, text=text)
+    nudge.wake_worker()
     stamp = "last_inbound_at" if author == "customer" else "last_outbound_at"
     setattr(conversation, stamp, message.created_at)
     conversation.save(update_fields=[stamp])

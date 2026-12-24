@@ -77,7 +77,7 @@ TEMPLATES = [
 ]
 
 DATABASES = {
-    "default": dj_database_url.config(default=f"sqlite:///{BASE_DIR / 'db.sqlite3'}", conn_max_age=60)
+    "default": dj_database_url.config(default=f"sqlite:///{BASE_DIR / 'db.sqlite3'}", conn_max_age=60, conn_health_checks=True)
 }
 if DATABASES["default"]["ENGINE"].endswith("sqlite3"):
     # IMMEDIATE takes the write lock up front, so "count then insert" in the rate limiter is atomic.
@@ -133,6 +133,9 @@ REMINDER_AFTER_MINUTES = int(env("REMINDER_AFTER_MINUTES", "45"))
 HANDOFF_AFTER_MINUTES = int(env("HANDOFF_AFTER_MINUTES", "45"))
 CONTACT_HOURS = tuple(int(h) for h in env("CONTACT_HOURS", "8-21").split("-"))
 POLL_SECONDS = int(env("POLL_SECONDS", "120"))
+IDLE_SECONDS = int(env("IDLE_SECONDS", "600"))  # how long the worker rests when nothing is going on
+MAX_FAILURE_AGE_HOURS = int(env("MAX_FAILURE_AGE_HOURS", "12"))
+KEEP_AWAKE = env_bool("KEEP_AWAKE", "1")
 MAX_NEW_CONVERSATIONS_PER_TICK = int(env("MAX_NEW_CONVERSATIONS_PER_TICK", "10"))
 SEED_DEMO = env_bool("SEED_DEMO")
 SEED_DEMO_CONVERSATIONS = 120
