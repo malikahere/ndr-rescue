@@ -2,7 +2,7 @@
 
 When a cash-on-delivery parcel fails, this agent messages the customer in their own language (English, Hinglish, Hindi or Tamil), fixes the slot, address or payment, or confirms a return, and writes the result to the Dellivery TMS exactly once. The NDR desk watches every chat in a console and can take over at any point.
 
-- **Live app:** _add the link after deploying_
+- **Live app:** https://ndr-rescue-gw6l.onrender.com
 - **Why it is built this way:** [ARCHITECTURE.md](ARCHITECTURE.md)
 - **The problem, users and scope:** [docs/discovery.md](docs/discovery.md)
 
@@ -65,7 +65,7 @@ After STOP, `messages` is an empty list. The hooks ignore brand settings, becaus
 python manage.py test tests                                          # 107 tests, SQLite or Postgres
 python manage.py run_eval eval/data/sample_conversations.jsonl       # the 300 sample customers
 python manage.py run_eval "eval/data/holdout_*.jsonl" --failures     # prints wrong transcripts
-python scripts/smoke_live.py https://your-app                        # 10 chats through the hooks, checked in the real TMS
+python scripts/smoke_live.py https://ndr-rescue-gw6l.onrender.com  # 10 chats through the hooks, checked in the real TMS
 ```
 
 The eval plays each customer through the whole system against a fake TMS that fails 10% of calls and loses the response of 15% of successful writes. It then compares what the TMS holds with the expected result. A duplicate write counts as a failure.

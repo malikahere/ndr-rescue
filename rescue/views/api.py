@@ -1,5 +1,6 @@
 """JSON endpoints: the eval hooks, the TMS webhook and the health check."""
 import json
+import os
 import logging
 from functools import wraps
 
@@ -127,7 +128,7 @@ def health(request):
     lease = Lease.objects.filter(name="worker").first()
     last_llm = LlmCall.objects.order_by("-id").first()
     return JsonResponse({
-        "ok": True,
+        "version": os.environ.get("RENDER_GIT_COMMIT", "local")[:7], "ok": True,
         "worker_alive": bool(lease and lease.until and lease.until > clock.now()),
         "shipments": Shipment.objects.count(),
         "writes_pending": WriteBack.objects.filter(status=WriteBack.PENDING).count(),
