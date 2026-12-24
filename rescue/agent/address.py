@@ -1,0 +1,221 @@
+"""Pull house/street, landmark and pincode out of a chat message.
+
+Runs only on our server. Address text is never sent to an LLM (see brain.needs_llm).
+"""
+import re
+
+from .schedule import L, R, words
+
+CITIES = {
+    "560": "Bengaluru", "400": "Mumbai", "110": "Delhi", "226": "Lucknow", "500": "Hyderabad",
+    "600": "Chennai", "641": "Coimbatore", "411": "Pune", "302": "Jaipur", "800": "Patna",
+}
+CITY_WORDS = words(
+    r"(?:new )?delhi|mumbai|bombay|bengaluru|bangalore|lucknow|hyderabad|chennai|madras|coimbatore|kovai|pune|jaipur|patna"
+    r"|दिल्ली|नई दिल्ली|मुंबई|मुम्बई|बेंगलुरु|लखनऊ|हैदराबाद|चेन्नई|पुणे|जयपुर|पटना|சென்னை|கோயம்புத்தூர்|கோவை"
+    r"|u\.?p\.?|uttar pradesh|bihar|rajasthan|maharashtra|karnataka|tamil ?nadu|telangana|उत्तर प्रदेश|बिहार|राजस्थान|தமிழ்நாடு"
+)
+_DIGITS = str.maketrans("०१२३४५६७८९௦௧௨௩௪௫௬௭௮௯", "01234567890123456789")
+
+PLACE_NOUN = words(
+    r"flat|house|h\.? ?no|hno|door|d\.? ?no|plot|apartments?|appartments?|apts?|aptt?|society|soc|sector|sec|nagar|colony|road|rd|street|st|lane|gali|galli"
+    r"|cross|main|block|blk|phase|floor|flr|tower|wing|layout|vihar|puram|enclave|extension|extn|ext|stage|marg|chowk|mohalla|bagh|ganj|gunj"
+    r"|villa|residency|heights|park|garden|gardens|chawl|building|bldg|bhavan|bhawan|niwas|kunj|makaan|makan|quarters?|qtr|avenue|ave|circle"
+    r"|मकान|फ्लैट|फ़्लैट|घर नंबर|घर नं|प्लॉट|गली|रोड|सड़क|नगर|कॉलोनी|कालोनी|सेक्टर|मोहल्ला|मुहल्ला|अपार्टमेंट|ब्लॉक|मार्ग|चौक|विहार|बाग|गंज|मंज़िल|मंजिल|टावर|सोसाइटी|सोसायटी|एन्क्लेव|पुरम|बिल्डिंग|लेन|हाउस"
+    r"|வீட்டு எண்|வீடு எண்|கதவு எண்|எண்|பிளாட்|ஃபிளாட்|ப்ளாட்|தெரு|தெருவில்|நகர்|சாலை|ரோடு|காலனி|அபார்ட்மெண்ட்ஸ்?|குறுக்கு|மாடி|பிளாக்|அவென்யூ|லேன்|புரம்|ஸ்ட்ரீட்|லேஅவுட்|தெரு,"
+)
+WRONG_ADDRESS = re.compile(
+    r"(?:address|addres|adress|addrs|pata|house (?:no|number)|pin ?code|पता|पते|மகவரி|முகவரி|அட்ரஸ்|adrs)[^.;।]{0,25}?"
+    r"(?:wrong|incorrect|incomplete|not correct|change|changed|update|missing|galat|badal|adhura|गलत|ग़लत|बदल|अधूरा|தவறு|தப்பு|மாற்ற|மாறி|thappu|thavaru|maathanum)"
+    r"|(?:wrong|incorrect|incomplete|change|update|new|galat|naya|गलत|ग़लत|नया|தப்பான|தவறான|புது|pudhu)[^.;।]{0,15}?(?:address|addres|adress|pata|पता|முகவரி|அட்ரஸ்)"
+    r"|\bshifted\b|\bmoved to\b|shift ho g|शिफ्ट हो|வீடு மாறி",
+    re.I,
+)
+ADDRESS_IS_FINE = re.compile(
+    r"address (?:is |was )?(?:absolutely |perfectly )?(?:correct|right|fine|ok|same)|same address|address (?:bilkul )?(?:sahi|theek|thik|wahi)|wahi address|usi (?:address|pate)"
+    r"|पता (?:बिल्कुल |तो )?(?:सही|ठीक|वही)|उसी पते|முகவரி சரி|அட்ரஸ் சரி|அதே (?:முகவரி|அட்ரஸ்)|address sari|adhe address",
+    re.I,
+)
+
+_PIN_LABEL = r"(?:pin\s?-?\s?code|pincode|pin|postal code|zip(?: ?code)?|पिन\s?कोड|पिनकोड|पिन|பின்\s?கோடு|பின்கோடு|பின்|பின்கோட்)"
+_LABEL_GLUE = r"(?:\s*(?:no|number|is|hai|to|toh|है|நம்பர்|:|-|=|\.|,))*\s*"
+PIN_LABELLED = re.compile(rf"{_PIN_LABEL}{_LABEL_GLUE}(\d[\d ]{{2,8}}\d)(?!\d)", re.I)
+PIN_ANY = re.compile(r"(?<![\d-])([1-9]\d{2}\s?\d{3})(?![\d-]|\s?\d)")
+PIN_WRONG_LENGTH = re.compile(r"(?<![\w-])(\d{5}|\d{7,8})(?![\w-])")
+
+# "near X" and friends come before the place; "X ke paas" and friends come after it.
+_BEFORE = (
+    r"(?:(?:nearest |nearby |near by )?land\s?mark|लैंडमार्क|लैंड मार्क|லேண்ட்\s?மார்க்|லேண்டுமார்க்|அடையாளம்)(?:\s*(?:is|hai|h|:|-|है|to|=))*\s*(?:near(?: to| by)?|opp\.?(?:osite)?|behind)?"
+    r"|(?:right |just |exactly )?(?:near(?:\s?by)?(?: to)?|opp(?:osite)?\.?(?: to)?|behind|beside|besides|next to|in front of|adjacent to|close to|across from|above|nr\.?|b/h)"
+)
+LANDMARK_BEFORE = re.compile(rf"{L}(?:{_BEFORE}){R}\s*(?:the\s+)?([^,.;।\n]+)", re.I)
+_AFTER = (
+    r"(?:ke|k|kay)\s+(?:bilkul\s+|theek\s+|thik\s+)?(?:paas|pas|pass|samne|saamne|same|peeche|piche|pichhe|bagal|bagal mein|nazdeek|najdeek|nazdik|najdik|baju|baaju|side|upar|opposite|near|just)(?:\s+(?:mein|me|wali|wala|hai|h))*"
+    r"|(?:के|की)\s+(?:बिल्कुल\s+|ठीक\s+|एकदम\s+)?(?:पास|सामने|पीछे|बगल|नज़दीक|नजदीक|करीब|क़रीब|ऊपर|साइड|बाजू)(?:\s+(?:में|वाली|वाला|ही|है))*"
+    r"|से\s+(?:सटा|सटी|लगा|लगी)(?:\s+हुआ|\s+हुई)?"
+)
+LANDMARK_AFTER = re.compile(rf"([^,.;।\n]+?)\s+(?:{_AFTER}){R}", re.I)
+_AFTER_TA = (
+    r"(?:அருகில்|அருகிலேயே|அருகே|அருகாமையில்|பக்கத்தில்|பக்கத்துல|பக்கத்திலேயே|பக்கம்|கிட்ட|கிட்டே|எதிரில்|எதிரே|எதிர்ல|எதிர்|எதிர்புறம்|பின்னால்|பின்னாடி|பின்புறம்|முன்னால்|முன்|முன்னாடி|மேல)"
+    r"|(?:pakkathula|pakkathil|pakkam|pakathula|pakkathla|kitta|kitte|edhirla|edhire|ethirla|ethiril|ethire|arugil|pinnadi|munnadi)"
+)
+LANDMARK_AFTER_TA = re.compile(rf"([^,.;।\n]+?)(?:-?க்கு|-?க்குப்|-?க்கே|கிட்ட|\s*ku|\s*kku)?\s+(?:{_AFTER_TA}){R}", re.I)
+
+# Chatter around an address. Removed wherever it leads or trails a piece of it.
+_NOISE = [
+    r"(?:sorry|oh|actually|arre|are|bhai|bhaiya|sir|madam|please|pls|plz|kindly|ok|okay|yes|haan|han|ji|no|nahi|hello|hi)\b",
+    r"(?:the |my |mera |hamara |our |full |correct |complete |new |naya |sahi |right |poora |pura |actual |proper |current |delivery |home |ghar ka |updated )*(?:address|addres|adress|addrs|addr|pata)\b(?:\s*(?:is|was|hai|h|yeh hai|ye hai|to|toh|should be|:|-|=))*",
+    r"(?:it is|it's|its|this is|here is|here's|that is|write|note|note down|take|likho|likh lo|note karo|note kar lo|yeh hai|ye hai|ye|yeh|use this|change (?:it )?to|update (?:it )?to|make it|should be|and|aur|or|i am at|i'm at|i live (?:at|in)|i stay (?:at|in)|we live (?:at|in)|moved to|shifted to|deliver (?:it )?(?:to|at)|send (?:it )?(?:to|at)|come to|at|with)\b",
+    r"(?:is |was |are )?(?:wrong|incorrect|incomplete|missing|galat|not correct|not complete)\b(?:\s*(?:hai|h|tha|thi|there|in it))*",
+    r"(?:house|flat|door) (?:no\.?|number) (?:is |was )?(?:missing|wrong|not there)\b",
+    r"(?:ghar|makaan|makan|house) (?:ka |ki )?(?:number|no\.?|nambar)\s*(?:missing|galat|chhoot|choot|chhut|reh|nahi)[\w\s]*?(?:tha|thi|hai|gaya)\b",
+    r"(?:मेरा |हमारा |पूरा |सही |नया |घर का )*(?:पता|एड्रेस|अड्रेस|ऐड्रेस)(?:\s*(?:गलत|ग़लत|अधूरा|बदल गया|यह|ये|है|हैं|था|लिखिए|लिखो|नोट कीजिए|नोट करें|नोट करो|:|-))*",
+    r"(?:सॉरी|माफ़ कीजिए|माफ कीजिए|जी|हाँ|हां|भैया|नहीं|और|यह है|ये है|लिखिए|लिख लीजिए|नोट कर लीजिए|नोट कीजिए)(?=\s|$)",
+    r"(?:मकान|घर|फ्लैट) (?:का )?(?:नंबर|नम्बर) (?:छूट|नहीं|गलत|रह)[^,।]*?(?:गया था|था|है|गया)",
+    r"(?:என்|எங்க|எங்கள்|என்னோட|சரியான|முழு|புது|புதிய|வீட்டு|டெலிவரி)*\s*(?:முகவரி|அட்ரஸ்|அட்ரெஸ்)(?:\s*(?:தவறு|தப்பு|தவறாக உள்ளது|தப்பா இருக்கு|மாறிடுச்சு|மாறிவிட்டது|இது|இதுதான்|இதோ|:|-))*",
+    r"(?:மன்னிக்கவும்|சாரி|ஆமா|ஆம்|சரி|இல்ல|இல்லை|இது தான்|இதுதான்|மற்றும்|அப்புறம்|சரியானது|குறிச்சுக்கோங்க)(?=[\s,]|$)",
+    r"(?:en|enga|ennoda|correct|full|pudhu)\s+address(?:\s*(?:thappu|thappa iruku|idhu|ithu|idhu dhan|:|-))*",
+]
+NOISE_START = re.compile(rf"^(?:\s*(?:{'|'.join(_NOISE)})[\s:,\-–=]*)+", re.I)
+NOISE_END = re.compile(
+    r"[\s,:\-–=]*(?:\b(?:hai|h|hain|is my address|is the address|is correct|is the correct (?:address|one)|please|pls|bhaiya|bhai|ji|sir|only|yahan bhejo|pe bhejo|par bhejo|pe bhej do|par bhej do|mein|me)"
+    r"|है|हैं|में|पर भेजिए|पर भेज दीजिए|पर भेज दो|पर भेजो|தான்|ங்க|க்கு அனுப்புங்க|க்கு அனுப்புங்கள்|dhan|thaan)\s*$",
+    re.I,
+)
+PHONE = re.compile(r"(?<!\d)(?:\+?91[\s-]?)?[6-9]\d{4}[\s-]?\d{5}(?!\d)")
+_ABBREVIATION = re.compile(r"\b(h|no|d|opp|dr|st|rd|mr|mrs|nr|apt|bldg|ph|flr|sec|b|c|a)\.\s*", re.I)
+HOUSE_BIT = re.compile(
+    rf"(?:{L}(?:flat|house|h|door|d|plot|makaan|makan|no|room|shop|villa|apartment|मकान|फ्लैट|घर|प्लॉट|வீட்டு|கதவு|பிளாட்|எண்)\.?\s*(?:no\.?|number|num|nambar|नंबर|नम्बर|नं\.?|எண்|நம்பர்|:|-|#|is|hai|है)*\s*)[\w/-]*\d[\w/-]*",
+    re.I,
+)
+ENGLISH_CHAT = re.compile(
+    r"\b(?:i|you|your|was|were|not|home|call|come|deliver|delivery|courier|boy|please|parcel|order|cash|pay|today|tomorrow|morning|evening|afternoon"
+    r"|chahiye|nahi|bhej\w*|karo|kar|dena|mein tha|aana|kal|parso|aaj|tha|thi|wrong|galat|missing|correct|number)\b"
+    r"|नहीं|भेज|चाहिए|गलत|कल|परसों|था|थी|அனுப்பு|வேண்டும்|வேணும்|நாளை|தவறு|தப்பு|விட்டு|போச்சு",
+    re.I,
+)
+
+
+class Address:
+    def __init__(self):
+        self.line1 = self.landmark = self.pincode = self.bad_pincode = ""
+        self.house_only = False  # just a house number, to be merged into what we already have
+
+    def __bool__(self):
+        return bool(self.line1 or self.landmark or self.pincode or self.bad_pincode)
+
+
+def looks_like_address(text):
+    """A pincode, or a place noun together with a number or a comma list."""
+    plain = PHONE.sub(" ", text.translate(_DIGITS))
+    if PIN_LABELLED.search(plain) or PIN_ANY.search(plain):
+        return True
+    nouns = len(PLACE_NOUN.findall(plain))
+    has_number = bool(re.search(r"\d", plain))
+    return bool((nouns and has_number and not re.search(r"\b\d+\s*(?:baje|pm|am|बजे|மணி)", plain, re.I)) or (nouns >= 2 and "," in plain) or HOUSE_BIT.search(plain))
+
+
+def parse(text, asked=""):
+    """`asked` is the field we just requested; a bare answer is taken as that field."""
+    found = Address()
+    rest = PHONE.sub(" ", text.translate(_DIGITS))
+    rest = _ABBREVIATION.sub(lambda m: f"{m[1]}\u2024 ", rest)  # protect "H.No. 14" from sentence splitting
+    rest = _take_pincode(rest, found, asked)
+    rest = _take_landmark(rest, found)
+    found.line1 = _clean_line1(rest)
+    if asked == "landmark" and not found.landmark and found.line1 and not HOUSE_BIT.search(found.line1):
+        found.landmark, found.line1 = found.line1, ""
+    elif asked == "landmark" and not found.landmark and not found.line1:
+        found.landmark = _tidy(rest)
+    elif asked == "line1" and not found.line1:
+        found.line1 = _tidy(rest)
+    if found.line1 and "," not in found.line1:
+        found.house_only = bool(HOUSE_BIT.fullmatch(found.line1) or re.fullmatch(r"[A-Za-z]?[-/ ]?\d{1,4}[-/]?\w{0,3}", found.line1))
+    return found
+
+
+def _take_pincode(text, found, asked):
+    labelled = list(PIN_LABELLED.finditer(text))
+    plain = list(PIN_ANY.finditer(text))
+    good = [m for m in labelled if len(m[1].replace(" ", "")) == 6] or plain
+    if good:
+        chosen = good[-1]
+        found.pincode = chosen[1].replace(" ", "")
+        for m in sorted(good, key=lambda m: -m.start()):
+            text = text[: m.start()] + " , " + text[m.end():]
+    else:
+        wrong = labelled or (list(PIN_WRONG_LENGTH.finditer(text)) if asked == "pincode" or PLACE_NOUN.search(text) else [])
+        if not wrong and asked == "pincode":
+            wrong = list(re.finditer(r"(?<!\d)(\d{3,8})(?!\d)", text))
+        if wrong:
+            found.bad_pincode = wrong[-1][1].replace(" ", "")
+            text = text[: wrong[-1].start()] + " , " + text[wrong[-1].end():]
+    return re.sub(rf"{L}{_PIN_LABEL}{R}{_LABEL_GLUE}(?:is|hai|है|wrong|galat|गलत)?", " , ", text, flags=re.I)
+
+
+def _take_landmark(text, found):
+    for pattern in (LANDMARK_BEFORE, LANDMARK_AFTER, LANDMARK_AFTER_TA):
+        for m in pattern.finditer(text):
+            name = _tidy(_strip_after(m[1]))
+            name = re.sub(r"^(?:ke|k|के|the|a|ek|एक|ஒரு|oru)\s+", "", name, flags=re.I)
+            if len(name) >= 2 and not re.fullmatch(r"(?:my|mere|mera|ghar|house|home|it|here|you)", name, re.I) and not ENGLISH_CHAT.search(name):
+                found.landmark = name
+                return text[: m.start()] + " , " + text[m.end():]
+    return text
+
+
+def _strip_after(name):
+    """"landmark Hanuman temple ke paas": drop the second marker."""
+    name = re.sub(rf"\s+(?:{_AFTER}){R}.*$", "", name, flags=re.I)
+    return re.sub(rf"(?:-?க்கு)?\s+(?:{_AFTER_TA}){R}.*$", "", name, flags=re.I)
+
+
+def _clean_line1(text):
+    """Keep the comma pieces that belong to an address; drop greetings, complaints and the city."""
+    pieces = []
+    for sentence in re.split(r"[.;:।\n!?]+(?:\s+|$)|\n", text):
+        kept_in_sentence = []
+        for piece in sentence.split(","):
+            piece = _tidy(piece)
+            if not piece or CITY_WORDS.fullmatch(piece):
+                continue
+            is_place = bool(PLACE_NOUN.search(piece) or HOUSE_BIT.search(piece) or re.fullmatch(r"#?\s?[A-Za-z]{0,2}[-/ ]?\d{1,4}(?:[-/ ]?\w{1,4})?", piece))
+            chatty = bool(ENGLISH_CHAT.search(piece))
+            if chatty and not (is_place and re.search(r"\d", piece)):
+                continue
+            if is_place or kept_in_sentence or pieces or re.match(r"[A-Z]", piece) or re.search(r"\d", piece):
+                kept_in_sentence.append(piece)
+        pieces += kept_in_sentence
+    if not any(PLACE_NOUN.search(p) or re.search(r"\d", p) for p in pieces):
+        return ""
+    return ", ".join(pieces)
+
+
+def _tidy(piece):
+    piece = piece.replace("\u2024", ".")
+    previous = None
+    while previous != piece:
+        previous = piece
+        piece = NOISE_START.sub("", piece).strip(" ,:;-–=.\t\n\"'()")
+        piece = NOISE_END.sub("", piece).strip(" ,:;-–=\t\n\"'()")
+    return re.sub(r"\s+", " ", piece)
+
+
+def merge_line1(old, new, house_only):
+    """"House number is 41, not 14" replaces the first piece; a full address replaces everything."""
+    if not old:
+        return new
+    if not house_only:
+        return new if "," in new or HOUSE_BIT.search(new) else f"{old}, {new}"
+    first, _, tail = old.partition(",")
+    if HOUSE_BIT.search(first) or re.fullmatch(r"\s*#?[A-Za-z]{0,2}[-/ ]?\d[\w/-]*\s*", first):
+        return f"{new},{tail}" if tail else new
+    return f"{new}, {old}"
+
+
+def has_house_number(line1):
+    return bool(re.search(r"\d", line1.translate(_DIGITS)))
+
+
+def city_for(pincode, fallback):
+    return CITIES.get(pincode[:3], fallback)
