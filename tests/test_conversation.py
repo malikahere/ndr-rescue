@@ -97,6 +97,21 @@ class OtherOutcomeTests(RescueTestCase):
         self.assertTrue(conversation.no_attempt_claimed)
         self.assertIn("sorry", replies[0].lower())
 
+    def test_ok_after_a_hand_over_waits_for_the_person(self):
+        for number, ok in enumerate(("ok", "thanks", "theek hai", "ok i will wait")):
+            conversation, said = self.talk("I want to talk to a human", ok, awb=f"DLVW{number}", phone=f"900000001{number}")
+            self.assertTrue(conversation.needs_human, ok)
+            self.assertRegex(said[-1], "will reply here|yahin reply karega", ok)
+
+    def test_ok_after_a_hand_over_does_not_confirm_the_old_plan(self):
+        conversation, _ = self.talk("tomorrow evening", "I want to talk to a human", "ok", "ok")
+        self.assertEqual(self.booked(), 0)
+        self.assertTrue(conversation.needs_human)
+
+    def test_a_new_plan_after_a_hand_over_still_works(self):
+        self.talk("I want to talk to a human", "ok", "tomorrow evening", "yes")
+        self.assertEqual(self.booked(), 1)
+
     def test_asking_for_a_person(self):
         conversation, _ = self.talk("I want to talk to a manager")
         self.assertTrue(conversation.needs_human)

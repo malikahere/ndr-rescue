@@ -11,6 +11,7 @@
   <p class="muted">About your {{ s.brand }} order</p>
   <p id="state" aria-live="polite">Incoming call</p>
   <div class="actions" style="justify-content:center"><button id="answer">Answer</button><button id="hang" class="danger" disabled>Hang up</button></div>
+  <p class="note warning small" id="no-voice" role="status" hidden></p>
   <div class="thread" id="lines" style="margin-top:16px;text-align:left;max-height:360px;min-height:120px"></div>
   <p class="muted small">This is a call in your browser: it speaks the agent's messages and listens to your answers. It uses the browser's own speech service and needs a microphone (Chrome or Edge). Nothing is recorded by us except the text.</p>
   <p class="small"><a href="{% url 'chat' c.pk %}">Back to the chat</a></p>

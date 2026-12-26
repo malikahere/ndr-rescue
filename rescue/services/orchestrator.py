@@ -7,7 +7,7 @@ from django.conf import settings
 from django.urls import reverse
 
 from .. import clock
-from ..agent import brain, language, llm, replies, schedule
+from ..agent import brain, language, llm, replies, schedule, speech
 from ..agent.signals import promises_something, wants_to_stop
 from ..models import BrandConfig, Conversation, Message, Pincode, Shipment, WriteBack
 from ..tms import TmsClient, TmsError, TmsUnavailable
@@ -20,7 +20,7 @@ SILENT = "no reply after one reminder"
 # --- messages ---
 
 
-def send(conversation, text, author="agent"):
+def send(conversation, text, author="agent", spoken=""):
     """The only way a message leaves the system. Refuses to write to an opted-out customer.
     To move from the web chat to WhatsApp, this is the function to extend."""
     if not text.strip():
@@ -28,11 +28,11 @@ def send(conversation, text, author="agent"):
     if optout.is_opted_out(conversation.shipment, conversation.source):
         log.warning("blocked a message to an opted-out customer, conversation %s", conversation.pk)
         return None
-    return _store(conversation, text, author)
+    return _store(conversation, text, author, spoken)
 
 
-def _store(conversation, text, author):
-    message = Message.objects.create(conversation=conversation, author=author, text=text)
+def _store(conversation, text, author, spoken=""):
+    message = Message.objects.create(conversation=conversation, author=author, text=text, speech=spoken)
     nudge.wake_worker()
     _update(conversation, **{"last_inbound_at" if author == "customer" else "last_outbound_at": message.created_at})
     who = {"customer": ("MESSAGE_RECEIVED", "customer"), "agent": ("MESSAGE_SENT", "agent"), "desk": ("MESSAGE_SENT", "desk")}
@@ -41,7 +41,7 @@ def _store(conversation, text, author):
     return message
 
 
-def _render(conversation, key, values=None):
+def _render(conversation, key, values=None, render=replies.render):
     shipment = conversation.shipment
     config = BrandConfig.for_shipment(shipment)
     facts = {
@@ -50,11 +50,18 @@ def _render(conversation, key, values=None):
         "support": config.support_contact or "support@dellivery.example",
         "link": shipment.payment_link,
     }
-    return replies.render(key, conversation.language, **{**facts, **(values or {})})
+    return render(key, conversation.language, **{**facts, **(values or {})})
+
+
+def _spoken(conversation, said):
+    """The same message for a voice call."""
+    return "\n".join(filter(None, (_render(conversation, key, values, speech.render) for key, values in said)))
 
 
 def _say(conversation, said, author="agent"):
-    return send(conversation, "\n\n".join(_render(conversation, key, values) for key, values in said), author)
+    said = list(said)
+    text = "\n\n".join(_render(conversation, key, values) for key, values in said)
+    return send(conversation, text, author, _spoken(conversation, said))
 
 
 def _update(conversation, **fields):
@@ -108,7 +115,7 @@ def _open(shipment, source):
     opening, draft = brain.opening(_context(conversation, config))
     _update(conversation, draft=draft)
     lines = [(f"hello_{config.tone}", {}), *opening, ("stop_hint", {})]
-    send(conversation, "\n".join(_render(conversation, key, values) for key, values in lines))
+    send(conversation, "\n".join(_render(conversation, key, values) for key, values in lines), spoken=_spoken(conversation, lines))
     timeline.record(shipment, "CONTACTED", f"{shipment.reason_label}, in {conversation.get_language_display()}", conversation)
     return conversation
 
@@ -121,7 +128,7 @@ def clean(text):
     return str(text).encode("utf-8", "ignore").decode().replace("\x00", "").strip()
 
 
-def receive(conversation_id, text):
+def receive(conversation_id, text, by_voice=False):
     """Handle one customer message. Returns the texts we replied with, after any TMS write is done."""
     text = clean(text)
     conversation = Conversation.objects.select_related("shipment__tenant").get(pk=conversation_id)
@@ -133,7 +140,7 @@ def receive(conversation_id, text):
     with exclusive(conversation_id) as conversation:
         if optout.is_opted_out(conversation.shipment, conversation.source):
             return []
-        _follow_language(conversation, text)
+        _follow_language(conversation, text, by_voice)
         if stop:
             _opt_out(conversation)
         else:
@@ -142,8 +149,10 @@ def receive(conversation_id, text):
         return list(ours.values_list("text", flat=True))
 
 
-def _follow_language(conversation, text):
+def _follow_language(conversation, text, by_voice=False):
     detected = language.detect(text, conversation.language)
+    if by_voice and (conversation.language, detected) == ("hinglish", "hi"):
+        return  # speech recognition writes all Hindi in Devanagari; the customer did not choose that script
     if detected != conversation.language and detected in BrandConfig.for_shipment(conversation.shipment).languages:
         _update(conversation, language=detected)
 
@@ -241,6 +250,7 @@ def _report(conversation, rows, said=(), author="agent"):
             _update(conversation, draft=conversation.draft)
     if handoff:
         said.append(("handoff", {}))
+        _update(conversation, draft={**conversation.draft, "handed_over": True})
         hand_to_desk(conversation, handoff)
     return _say(conversation, said, author)
 
@@ -282,7 +292,7 @@ def _opt_out(conversation):
     """Say goodbye once, then block every future message. Our own list is written before the TMS call,
     so the customer is protected even if the TMS is down."""
     shipment = conversation.shipment
-    send(conversation, _render(conversation, "opted_out"))
+    _say(conversation, [("opted_out", {})])
     optout.add(shipment, conversation.source)
     _close_opted_out(conversation)
     shipment.writebacks.filter(status=WriteBack.PENDING).update(status=WriteBack.SUPERSEDED, finished_at=clock.now())
@@ -330,7 +340,8 @@ def release(conversation_id, user):
     with exclusive(conversation_id) as conversation:
         _require_holder(conversation, user)
         status = Conversation.RESOLVED if conversation.resolved_at else Conversation.ACTIVE
-        _update(conversation, assigned_to=None, needs_human=False, handoff_reason="", status=status)
+        draft = {key: value for key, value in conversation.draft.items() if key != "handed_over"}  # the person has replied
+        _update(conversation, assigned_to=None, needs_human=False, handoff_reason="", status=status, draft=draft)
         timeline.record(conversation.shipment, "RELEASED", "agent resumes", conversation, user.username)
 
 
@@ -374,10 +385,11 @@ def remind(conversation_id):
     with exclusive(conversation_id, wait=0) as conversation:
         if conversation.reminder_sent_at or not _is_silent(conversation):
             return False
-        text = _render(conversation, "reminder_slot" if conversation.outcome else "reminder")
+        key = "reminder_slot" if conversation.outcome else "reminder"
+        text = _render(conversation, key)
         if settings.SITE_URL and conversation.source != "eval":
             text += "\n" + _render(conversation, "call_link", {"url": settings.SITE_URL + reverse("call", args=[conversation.pk])})
-        if not send(conversation, text):
+        if not send(conversation, text, spoken=_spoken(conversation, [(key, {})])):
             _close_opted_out(conversation)
             return False
         _update(conversation, reminder_sent_at=clock.now())

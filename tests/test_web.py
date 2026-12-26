@@ -5,6 +5,7 @@ from datetime import timedelta
 from django.contrib.auth.models import User
 from django.urls import reverse
 
+from rescue.agent import replies, speech
 from rescue.models import BrandConfig, Conversation, Shipment, Tenant
 from rescue.services import metrics, orchestrator, worker
 from rescue.simulation.scoring import MONDAY
@@ -225,3 +226,53 @@ class MetricsTests(RescueTestCase):
                 Conversation.objects.create(shipment=shipment, started_at=failed + contacted)
         # N1 in time at 8:20, N2 late at 9:00, N3 never contacted, N4 not due yet
         self.assertEqual(metrics.reached_on_time(Shipment.objects.all()), {"count": 3, "pct": 33.3})
+
+
+class VoiceCallTests(RescueTestCase):
+    def call(self, conversation, text=None):
+        url = reverse("chat-messages", args=[conversation.pk])
+        response = self.client.post(url, {"text": text, "by_voice": "1"}) if text else self.client.get(url)
+        return response.json()
+
+    def test_hinglish_is_shown_in_latin_letters_and_spoken_in_hindi(self):
+        conversation, _ = self.talk(language="hinglish")
+        data = self.call(conversation, "कल शाम को भेज दो")  # speech recognition writes Devanagari
+        reply = data["messages"][-1]
+        self.assertIn("deliver karenge", reply["text"])
+        self.assertIn("डिलीवर करेंगे", reply["speech"])
+        self.assertIn("4 से 8 बजे", reply["speech"])
+        self.assertIn("हाँ बोलिए", reply["speech"])
+        self.assertEqual(reply["voice"], "hi-IN")
+        conversation.refresh_from_db()
+        self.assertEqual(conversation.language, "hinglish")
+
+    def test_typing_devanagari_still_switches_to_hindi(self):
+        conversation, _ = self.talk("कल शाम को भेज दो", language="hinglish")
+        self.assertEqual(conversation.language, "hi")
+
+    def test_tamil_is_spoken_by_a_tamil_voice(self):
+        conversation, _ = self.talk(language="ta")
+        opener = self.call(conversation)["messages"][0]
+        self.assertEqual(opener["voice"], "ta-IN")
+        self.assertNotIn("STOP", opener["speech"])
+        reply = self.call(conversation, "நாளை மாலை")["messages"][-1]
+        self.assertIn("4 முதல் 8 மணி வரை", reply["speech"])
+
+    def test_a_person_typing_in_the_desk_is_read_by_the_matching_voice(self):
+        conversation, _ = self.talk(language="hinglish")
+        orchestrator.send(conversation, "Hello, this is Fatima", "desk")
+        self.assertEqual(self.call(conversation)["messages"][-1]["voice"], "en-IN")
+
+    def test_every_template_can_be_spoken(self):
+        facts = dict(name="Malika", brand="boAt", item="Buds", amount=399, payment="COD", support="our team", link="https://pay.example/1",
+                     url="https://x.example", day="2026-01-07", slot="evening", pincode="560038", line1="12/4 MG Road", landmark="SBI")
+        for key in replies.T:
+            for language in ("en", "hinglish", "hi", "ta"):
+                spoken = speech.render(key, language, **facts)
+                self.assertEqual(bool(spoken), key not in speech.SILENT, key)
+                self.assertNotRegex(spoken, r"https?:|₹|\d-\d|लिखें", f"{key} {language}")
+        self.assertIn("12/4", speech.render("confirm_address", "hinglish", **facts))
+
+    def test_asking_for_a_human_out_loud(self):
+        conversation, _ = self.talk("ह्यूमन", language="hi")
+        self.assertTrue(conversation.needs_human)

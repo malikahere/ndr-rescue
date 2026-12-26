@@ -6,11 +6,10 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.timezone import localtime
 from django.views.decorators.http import require_GET, require_POST
 
+from ..agent.speech import VOICE, voice_for
 from ..models import LANGUAGES, REASONS, Conversation
 from ..services import ingest, lease, orchestrator, worker
 from ..tms import TmsClient, TmsError, TmsUnavailable
-
-VOICE = {"en": "en-IN", "hinglish": "hi-IN", "hi": "hi-IN", "ta": "ta-IN"}
 
 
 @require_GET
@@ -54,7 +53,7 @@ def chat_messages(request, conversation_id):
         text = (request.POST.get("text") or "").strip()
         if text:
             try:
-                orchestrator.receive(conversation.pk, text)
+                orchestrator.receive(conversation.pk, text, by_voice=request.POST.get("by_voice") == "1")
             except lease.Busy:
                 return JsonResponse({"error": "busy"}, status=409)
         conversation.refresh_from_db()
@@ -62,7 +61,11 @@ def chat_messages(request, conversation_id):
     rows = conversation.messages.filter(pk__gt=int(after) if after.isdigit() else 0)
     return JsonResponse({
         "messages": [
-            {"id": m.pk, "author": m.author, "text": m.text, "time": f"{localtime(m.created_at):%H:%M}"} for m in rows
+            {
+                "id": m.pk, "author": m.author, "text": m.text, "time": f"{localtime(m.created_at):%H:%M}",
+                "speech": m.speech or m.text, "voice": voice_for(m.speech or m.text),
+            }
+            for m in rows
         ],
         "voice": VOICE[conversation.language],
         "status": conversation.get_status_display(),

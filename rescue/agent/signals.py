@@ -29,7 +29,7 @@ _NOTHING_MORE = re.compile(  # "from now on, nothing"
     r"|(?:आगे से|अब से|दोबारा).{0,25}(?:कुछ|कोई|संपर्क).{0,20}(?:मत|न|नहीं)|(?:இனி|இனிமே\S*).{0,30}(?:எதுவும்|எதுவுமே|ஒன்னும்).{0,20}(?:அனுப்பாத|வேண்டாம்|பண்ணாத)|\bini\w*\b.{0,30}\b(?:anup+a+dh?|pan+a+dh?)\w*", re.I)
 _JUST_STOP = re.compile(
     r"^\W*(?:(?:please|pls|plz|just|kindly|enough|ok)\W+)*stop(?:\s+(?:it|now|this|please|pls|plz|sir|bhai|kar\w*|karo|immediately))*\W*$|^\W*STOP\b|\bplease stop\W*$|\bunsubscribe\b|\bopt(?:ing)?[\s-]?(?:me\s+)?out\b|\bstop\b.{0,12}\b(?:sending|contacting|bothering)\b"
-    r"|^\W*(?:स्टॉप|स्टाप|बंद करो|बंद कीजिए|बस करो)\W*$|अनसब्सक्राइब|^\W*(?:ஸ்டாப்|நிறுத்து|நிறுத்துங்க|நிறுத்துங்கள்)\W*$")
+    r"|^\W*(?:स्टॉप|स्टाप|बंद करो|बंद कीजिए|बस करो)(?:\s+(?:करो|कर|दो|प्लीज))*\W*$|अनसब्सक्राइब|^\W*(?:ஸ்டாப்|நிறுத்து|நிறுத்துங்க|நிறுத்துங்கள்)\W*$")
 _CONTACT_RE, _STOPPER_RE = re.compile(_CONTACT, re.I), re.compile(_STOPPER, re.I)
 
 
@@ -97,6 +97,7 @@ WHEN = re.compile(
     re.I,
 )
 HUMAN = re.compile(
+    r"ह्यूमन|ஹியூமன்|ஹ்யூமன்|"
     r"\b(?:human|real person|agent|executive|representative|manager|supervisor|customer (?:care|service|support)|helpline|toll\s?free)\b"
     r"|\b(?:talk|speak|connect me|transfer me)\s+(?:to|with)\b|(?<!even )(?<!not )(?<!n't )(?<!nt )(?<!never )(?<!nobody )\bcall me\b(?!\s+(?:before|when|after|on reaching|once|b4))|\b(?:give me a|need a) call\b(?!\s+before)"
     r"|\bbaat (?:karni|karna|karao|karwa\w*|kara\w*)|\bcall kar(?:o|iye|na|do)?\s+(?:mujhe|please)|\binsaan\b|बात (?:करनी|करना|करा|करवा)|कस्टमर केयर|मैनेजर|इंसान से|किसी से बात"

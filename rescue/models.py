@@ -163,6 +163,7 @@ class Message(models.Model):
     conversation = models.ForeignKey(Conversation, on_delete=models.CASCADE, related_name="messages")
     author = models.CharField(max_length=10, choices=AUTHORS)
     text = models.TextField()
+    speech = models.TextField(blank=True, default="")  # what a voice call says instead of `text`
     created_at = models.DateTimeField(default=clock.now)
 
     class Meta:

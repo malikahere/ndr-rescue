@@ -267,6 +267,12 @@ T = {
         "hi": "मैं आपको हमारी डिलीवरी टीम के एक व्यक्ति से जोड़ रहा हूँ। वे यहीं जवाब देंगे।",
         "ta": "எங்கள் டெலிவரி குழுவைச் சேர்ந்த ஒருவருடன் இணைக்கிறேன். அவர்கள் இங்கே பதில் அளிப்பார்கள்.",
     },
+    "handoff_wait": {
+        "en": "Thank you. A person from our team will reply here.",
+        "hinglish": "Theek hai. Hamari team se koi yahin reply karega.",
+        "hi": "ठीक है। हमारी टीम से कोई यहीं जवाब देगा।",
+        "ta": "சரி. எங்கள் குழுவில் ஒருவர் இங்கே பதில் அளிப்பார்.",
+    },
     "about": {
         "en": "This is Dellivery, the courier for your {brand} order: {item}, ₹{amount} {payment}. I will never ask for your OTP or bank details.",
         "hinglish": "Yeh Dellivery hai, aapke {brand} order ka courier: {item}, ₹{amount} {payment}. Main kabhi OTP ya bank details nahi maangunga.",

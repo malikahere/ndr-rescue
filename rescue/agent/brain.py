@@ -10,6 +10,7 @@ draft (kept on the conversation between turns):
   day, slot, line1, landmark, pincode     what the customer has given so far
   note    a request to pass to the courier, e.g. "call before coming"
   misses  how many messages in a row got us nowhere
+  handed_over  our last words were "a person will reply", so "ok" answers that and not an older plan
 """
 from dataclasses import dataclass, field
 from datetime import timedelta
@@ -89,6 +90,10 @@ def decide(draft, text, ctx):
     if asks_human or ((s.already_got or s.already_paid) and not s.refuse):
         reason = "asked for a person" if asks_human else "says already received" if s.already_got else "says already paid"
         return _handoff(d, reason)
+    if d.draft.pop("handed_over", False) and _just_acknowledges(s):
+        d.draft["handed_over"] = d.answered = True
+        d.say.append(("handoff_wait", {}))
+        return d
     if s.no_attempt:
         d.no_attempt = True
         d.say.append(("sorry_no_attempt", {}))
@@ -115,8 +120,16 @@ def _count_misses(d, s, before):
         _handoff(d, "three messages in a row without progress")
 
 
+def _just_acknowledges(s):
+    """"Ok", "thanks", "ok, I will wait": nothing new for us to act on."""
+    if s.when or s.address or s.refuse or s.want:
+        return False
+    return consent.is_bare_yes(s.text) or s.thanks or consent.is_waiting(s.text)
+
+
 def _handoff(d, reason):
     d.handoff = reason
+    d.draft["handed_over"] = True
     d.say.append(("handoff", {}))
     return d
 
