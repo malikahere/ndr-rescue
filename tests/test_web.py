@@ -336,7 +336,7 @@ class HonestHeadlineTests(RescueTestCase):
         for name in ("metrics", "console"):
             page = self.client.get(reverse(name))
             self.assertEqual((page.context["m"]["contacted"], page.context["m"]["rescued"]), (1, 0), name)
-            self.assertContains(page, "live feed")
+            self.assertContains(page, "made up and almost never answer")
             self.assertEqual(self.client.get(reverse(name) + "?source=demo").context["m"]["rescued"], 1, name)
         page = self.client.get(reverse("metrics"))
         self.assertEqual({row["value"] for row in page.context["by_source"]}, {"live", "demo", "simulated", "eval"})

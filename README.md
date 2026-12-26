@@ -98,7 +98,7 @@ I tried the first version by hand, then had Claude Code test it the way a busine
 
 | What was wrong | Now |
 |---|---|
-| The rescue rate mixed live, demo, sample and test chats | Each source is counted on its own, and the live feed is the default. It shows 0% because sandbox customers never answer, and the page says so |
+| The rescue rate mixed live, demo, sample and test chats | Each source is counted on its own, and the live feed is the default. Its rate is close to 0% because sandbox customers are made up and almost never answer, and the page says so |
 | "I have reported this to the delivery team", but nobody was told | It says what really happens: a note on the parcel, which goes to the courier with the booking. The desk can filter for it |
 | Customers waiting for a person were mixed in with silent ones | They come first, longest wait on top |
 | After "I am connecting you to a person", an "ok" restarted the questions | The agent waits for the person |
