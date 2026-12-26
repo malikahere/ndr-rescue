@@ -11,11 +11,9 @@ from ..agent import brain, language, llm, replies, schedule, speech
 from ..agent.signals import promises_something, wants_to_stop
 from ..models import BrandConfig, Conversation, Message, Pincode, Shipment, WriteBack
 from ..tms import TmsClient, TmsError, TmsUnavailable
-from . import lease, nudge, optout, timeline, writeback
+from . import lease, nudge, optout, queue, timeline, writeback
 
 log = logging.getLogger(__name__)
-
-SILENT = "no reply after one reminder"
 
 # --- messages ---
 
@@ -183,7 +181,7 @@ def _advance(conversation, text):
         if conversation.status == Conversation.ACTIVE and not conversation.outcome:
             _update(conversation, status=Conversation.CLOSED)
         timeline.record(shipment, "CLOSED_POLITELY", "", conversation)
-    elif conversation.status == Conversation.CLOSED or conversation.handoff_reason == SILENT:
+    elif conversation.status == Conversation.CLOSED or conversation.handoff_reason == queue.SILENT:
         # They came back. Someone who asked for a person stays in the desk's queue.
         _update(conversation, status=Conversation.ACTIVE, needs_human=False, handoff_reason="")
 
@@ -322,8 +320,10 @@ def _opted_out_elsewhere(conversation):
 
 
 def hand_to_desk(conversation, reason):
+    # Asking twice must not send anyone to the back of the queue, so only the first one starts the clock.
+    kind = "ASKED_AGAIN" if queue.customer_waits(conversation) else "HANDED_TO_DESK"
     _update(conversation, needs_human=True, handoff_reason=reason[:120], status=Conversation.HUMAN)
-    timeline.record(conversation.shipment, "HANDED_TO_DESK", reason, conversation)
+    timeline.record(conversation.shipment, kind, reason, conversation)
 
 
 def take_over(conversation_id, user):
@@ -402,7 +402,7 @@ def give_up_waiting(conversation_id):
     with exclusive(conversation_id, wait=0) as conversation:
         if not conversation.reminder_sent_at or not _is_silent(conversation):
             return False
-        hand_to_desk(conversation, f"{conversation.get_outcome_display()} done, but no delivery slot chosen" if conversation.outcome else SILENT)
+        hand_to_desk(conversation, f"{conversation.get_outcome_display()} {queue.NO_SLOT}" if conversation.outcome else queue.SILENT)
         return True
 
 

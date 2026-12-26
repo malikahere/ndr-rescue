@@ -1,11 +1,12 @@
 <form method="get" class="filters">
   {% for menu in menus %}
-  <label>{{ menu.label }}<br><select name="{{ menu.name }}"><option value="">All</option>
+  <label>{{ menu.label }}<br><select name="{{ menu.name }}">{% if not menu.required %}<option value="">All</option>{% endif %}
     {% for value, label in menu.choices %}<option value="{{ value }}" {% if value == menu.value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
   {% endfor %}
   {% if show_search %}
   <label>AWB or name<br><input name="q" value="{{ q }}" size="14"></label>
   <label class="check"><input type="checkbox" name="desk" value="1" {% if desk %}checked{% endif %}> Needs a person</label>
+  <label class="check"><input type="checkbox" name="nobody_came" value="1" {% if nobody_came %}checked{% endif %}> Says nobody came</label>
   {% endif %}
   <button class="plain">Apply</button> <a href="?" class="small" style="padding-bottom:9px">Clear</a>
 </form>

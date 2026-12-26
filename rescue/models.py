@@ -189,6 +189,7 @@ class Event(models.Model):
         "REATTEMPT_SCHEDULED": "Re-attempt booked", "ADDRESS_UPDATED": "Address corrected", "PREPAID_LINK_CREATED": "Payment link created",
         "RTO_CONFIRMED": "Return confirmed", "OPTED_OUT": "Opted out", "TMS_REJECTED": "TMS said no", "TMS_WRITE_PENDING": "TMS not answering",
         "DUPLICATE_SKIPPED": "Repeat not sent", "NO_ATTEMPT_CLAIMED": "Says nobody came", "HANDED_TO_DESK": "Handed to the desk",
+        "ASKED_AGAIN": "Asked for the desk again",
         "TAKEN_OVER": "Desk took over", "RELEASED": "Handed back to the agent", "PROMISE_BLOCKED": "Desk message blocked",
     }
 

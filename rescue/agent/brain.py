@@ -9,6 +9,7 @@ draft (kept on the conversation between turns):
   asked   the field we last asked for: day, slot, line1, landmark, pincode
   day, slot, line1, landmark, pincode     what the customer has given so far
   note    a request to pass to the courier, e.g. "call before coming"
+  nobody_came  the customer says there was no attempt; goes to the courier with the booking
   misses  how many messages in a row got us nowhere
   handed_over  our last words were "a person will reply", so "ok" answers that and not an older plan
 """
@@ -96,7 +97,10 @@ def decide(draft, text, ctx):
         return d
     if s.no_attempt:
         d.no_attempt = True
+        d.draft["nobody_came"] = True
         d.say.append(("sorry_no_attempt", {}))
+    if s.when.outside:
+        d.say.append((s.when.outside, {}))
     if s.note:
         d.draft["note"] = s.note
 
@@ -188,6 +192,8 @@ def _on_confirm(d, s, ctx):
     if s.wrong_address and goal != "address":
         draft["goal"] = "address"
         return _next_question(d, ctx)
+    if s.when.outside:  # "yes, 9 pm" is not a yes to 4-8
+        return _ask_confirm(d, ctx)
     if answer == consent.YES and not was_rejected:
         return _commit(d, ctx)
     if answer == consent.NO:
@@ -377,8 +383,8 @@ def _side_talk(d, s, ctx):
         return True
     if s.ask_team:
         d.say.append(("ask_team", {}))
-    elif s.who or s.which or s.how_much:
-        d.say.append(("about", {}))
+    else:
+        _answer(d, s, ctx)
     if d.draft["stage"] == "confirm":
         _ask_confirm(d, ctx)
     elif d.draft["stage"] == "done":
@@ -392,9 +398,28 @@ def _side_talk(d, s, ctx):
         _next_question(d, ctx)
     elif s.when_q:
         d.say.append(("and_when", {}))
+    elif d.answered and not (ctx.booked or ctx.returning):
+        d.say.append(_short_question(ctx))
     else:
         d.say += opening(ctx)[0]
     return True
+
+
+def _answer(d, s, ctx):
+    """Answer exactly what was asked, not everything we know about the parcel."""
+    if s.who:
+        d.say.append(("who_we_are", {}))
+    if s.which:
+        d.say.append(("which_item", {}))
+    if s.how_much:
+        waiting = ctx.payment == "PREPAID_PENDING" and ctx.has_link
+        d.say.append(("pay_cash" if ctx.payment == "COD" else "pay_here" if waiting else "pay_nothing", {}))
+
+
+def _short_question(ctx):
+    """The opening question again, without repeating why we wrote."""
+    key = opening(ctx)[0][0][0]
+    return ({"open_CUSTOMER_REFUSED": "deliver_or_return", "open_COD_NOT_READY": "cash_or_online"}.get(key, "and_when"), {})
 
 
 # --- collecting ---
@@ -575,6 +600,8 @@ def _commit(d, ctx):
         d.writes.append(("rto", {"reason": "Customer confirmed return on chat"}))
     if goal == "reattempt" or (goal in ("address", "prepaid") and has_slot and "reattempt" in ctx.allowed):
         note = "Confirmed by customer on chat"
+        if draft.pop("nobody_came", False):
+            note += ". Customer says nobody came last time"
         if draft.get("note"):
             note += ". " + draft.pop("note")
             d.say.append(("noted", {}))

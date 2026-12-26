@@ -4,6 +4,9 @@ The unit is a shipment, not a chat: only the latest conversation of each shipmen
 re-attempt is booked in the TMS and has not failed again. A corrected address or a payment link without a
 delivery slot is progress, not a rescue, and is shown on its own. The sandbox never reports "delivered",
 so the true delivery rate has to come from the TMS later.
+
+Only the live feed counts unless a source is picked. Demo, sample and test chats always answer, so mixing
+them in would turn our own typing into a rescue rate.
 """
 from datetime import timedelta
 from statistics import median
@@ -28,6 +31,11 @@ def latest_contacted(conversations):
     return conversations.filter(Exists(wrote)).filter(~Exists(newer))
 
 
+def source_in(params):
+    """The one source these numbers are about."""
+    return params.get("source") if params.get("source") in dict(Conversation.SOURCES) else "live"
+
+
 def summary(conversations):
     """`conversations` is any filtered queryset."""
     contacted = latest_contacted(conversations)
@@ -42,7 +50,6 @@ def summary(conversations):
         needs_human=Count("id", filter=Q(needs_human=True)),
         no_attempt=Count("id", filter=Q(no_attempt_claimed=True)),
         failed_again=Count("id", filter=Q(shipment__attempt_no__gt=1)),
-        simulated=Count("id", filter=Q(source="simulated")),
     )
     minutes = [
         (end - start).total_seconds() / 60

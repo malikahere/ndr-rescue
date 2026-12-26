@@ -52,9 +52,10 @@ class OptOutTests(RescueTestCase):
         self.assertFalse(self.state()["opted_out"])
 
     def test_stop_with_a_polite_or_helper_word(self):
-        for text in ("स्टॉप करो", "मैसेज स्टॉप करो", "स्टॉप कर दो", "स्टॉप प्लीज", "stop kar do", "stop karo", "ஸ்டாப் பண்ணுங்க"):       # should stop
+        for text in ("स्टॉप करो", "मैसेज स्टॉप करो", "स्टॉप कर दो", "स्टॉप प्लीज", "stop kar do", "stop karo", "ஸ்டாப் பண்ணுங்க", "மெசேஜ் ஸ்டாப் பண்ணுங்க"):       # should stop
             self.assertTrue(wants_to_stop(text), text)
-        for text in ("स्टॉप मत करो", "बस स्टॉप के पास", "stop the delivery"):    # must not stop
+        for text in ("स्टॉप मत करो", "बस स्टॉप के पास", "stop the delivery",
+                     "बस स्टॉप के पास आकर मैसेज करना", "ஸ்டாப் பண்ணாதீங்க", "stop mat karo", "bus stop ke paas"):    # must not stop
             self.assertFalse(wants_to_stop(text), text)
 
 

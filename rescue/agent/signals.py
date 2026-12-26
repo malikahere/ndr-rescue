@@ -15,7 +15,7 @@ _CONTACT = (
 )
 _STOPPER = (
     r"\b(?:stop\w*|quit|cease|discontinue|end|no more|don't|do not|never|not (?:want|wish|like|interested|need)|no need|block|enough|mat|na|band|bandh|nahi (?:chahiye|karna|bhej\w*|kar\w*|do|dena)|rok\w*|chhod\w*)\b"
-    r"|(?<!\S)(?:मत|न|ना)(?!\S)|बंद|रोक|छोड़|नहीं (?:चाहिए|भेज\S*|कर\S*)"
+    r"|(?<!\S)(?:मत|न|ना)(?!\S)|बंद|रोक|छोड़|(?:स्टॉप|स्टाप) (?:कर|कीजिए)|नहीं (?:चाहिए|भेज\S*|कर\S*)"
     r"|நிறுத்\S*|அனுப்பாத\S*|பண்ணாத\S*|போடாத\S*|(?:அனுப்ப|பண்ண|போட)\s*(?:வேண்டாம்|வேணாம்|கூடாது)|வர(?:வே)?\s*கூடாது|வரக்கூடாது|தேவையில்ல\S*|தேவை இல்ல\S*|ஸ்டாப்"
     r"|\b(?:anup+a+dh?\w*|pan+a+dh?\w*|niru\w*|(?:vara|anup+a|pan+a)\s?ko+da+dh?u)\b"
 )
@@ -28,8 +28,8 @@ _NOTHING_MORE = re.compile(  # "from now on, nothing"
     r"\b(?:don't|do not|never)\s+(?:send|write|text|disturb|bother)\b.{0,20}\b(?:anything|any ?more|again|this number)\b|\b(?:aage se|ab se|dobara|phir se)\b.{0,25}\b(?:kuch|koi|contact|call)\b.{0,20}\b(?:mat|na|nahi)\b|\b(?:ye|yeh)\s+(?:sab\s+)?bhejna\s+band\b|\bstop bhejna\b|\bbhejna band\b"
     r"|(?:आगे से|अब से|दोबारा).{0,25}(?:कुछ|कोई|संपर्क).{0,20}(?:मत|न|नहीं)|(?:இனி|இனிமே\S*).{0,30}(?:எதுவும்|எதுவுமே|ஒன்னும்).{0,20}(?:அனுப்பாத|வேண்டாம்|பண்ணாத)|\bini\w*\b.{0,30}\b(?:anup+a+dh?|pan+a+dh?)\w*", re.I)
 _JUST_STOP = re.compile(
-    r"^\W*(?:(?:please|pls|plz|just|kindly|enough|ok)\W+)*stop(?:\s+(?:it|now|this|please|pls|plz|sir|bhai|kar\w*|karo|immediately))*\W*$|^\W*STOP\b|\bplease stop\W*$|\bunsubscribe\b|\bopt(?:ing)?[\s-]?(?:me\s+)?out\b|\bstop\b.{0,12}\b(?:sending|contacting|bothering)\b"
-    r"|^\W*(?:स्टॉप|स्टाप|बंद करो|बंद कीजिए|बस करो)(?:\s+(?:करो|कर|दो|प्लीज))*\W*$|अनसब्सक्राइब|^\W*(?:ஸ்டாப்|நிறுத்து|நிறுத்துங்க|நிறுத்துங்கள்)\W*$")
+    r"^\W*(?:(?:please|pls|plz|just|kindly|enough|ok)\W+)*stop(?:\s+(?:it|now|this|please|pls|plz|sir|bhai|kar\w*|karo|do|dijiye|immediately))*\W*$|^\W*STOP\b|\bplease stop\W*$|\bunsubscribe\b|\bopt(?:ing)?[\s-]?(?:me\s+)?out\b|\bstop\b.{0,12}\b(?:sending|contacting|bothering)\b"
+    r"|^\W*(?:स्टॉप|स्टाप|बंद करो|बंद कीजिए|बस करो)(?:\s+(?:करो|कर|दो|प्लीज))*\W*$|अनसब्सक्राइब|^\W*(?:ஸ்டாப்|நிறுத்து|நிறுத்துங்க|நிறுத்துங்கள்)(?:\s+(?:பண்ணு|பண்ணுங்க|பண்ணுங்கள்|ப்ளீஸ்))*\W*$")
 _CONTACT_RE, _STOPPER_RE = re.compile(_CONTACT, re.I), re.compile(_STOPPER, re.I)
 
 
@@ -92,6 +92,8 @@ HOW_MUCH = re.compile(
     r"\bhow much\b|\bwhat(?:'s| is) the (?:amount|price|total|cod)|\bamount\s*\?|\bkitn[ae] (?:paisa|paise|rupaye|rupay|dena|dene|ka|hai|amount|cash|hua|hue)|कितन[ाे] (?:पैसा|पैसे|रुपये|रुपए|देना|देने|का|है|हुआ)|எவ்வளவு|evlo|evvalavu",
     re.I,
 )
+HOW_LONG = re.compile(  # "how much time will it take" is about the day, not the money
+    r"\bhow much (?:more )?(?:time|longer)\b|\bkitn[ae] (?:time|samay|din|der)\b|कितन[ाेी] (?:समय|टाइम|दिन|देर)|எவ்வளவு (?:நேர|நாள்)\S*|\bev(?:lo|valavu) (?:nera\w*|naa?l)\b", re.I)
 WHEN = re.compile(
     r"\bwhen (?:will|is|are|can|do)\b|\bwhere is (?:my|the)\b|\bwhat time\b|\btrack\b|\bstatus\b|\bkab (?:tak |aa|aay|mil|del|hog|bhej)|\b(?:kahan|kaha|kidhar) (?:hai|h|tak|pahu\w*)\b|\bkitne baje (?:aa\w*|tak|del\w*)|कब (?:तक|आ|मिल|डिलीवर|होग|भेज)|कहाँ है|कहां है|எப்(?:போ|பொழுது|போது|ப) (?:வரும்|வருவ|வர|டெலி|கிடை)|எங்க இருக்கு|eppo (?:varum|varuv|delivery)",
     re.I,
@@ -254,8 +256,8 @@ class Signals:
         self.abuse = bool(ABUSE.search(text))
         self.who = bool(WHO.search(text))
         self.which = bool(WHICH_ORDER.search(text))
-        self.how_much = bool(HOW_MUCH.search(text))
-        self.when_q = bool(WHEN.search(text))
+        self.how_much = bool(HOW_MUCH.search(HOW_LONG.sub(" ", text)))
+        self.when_q = bool(WHEN.search(text) or HOW_LONG.search(text))
         self.human = bool(HUMAN.search(text))
         self.refund = bool(REFUND.search(text))
         self.discount = bool(DISCOUNT.search(text) or BARGAIN.search(text)) or self.refund
@@ -307,7 +309,8 @@ class Signals:
             chat = CALL_FIRST.sub(" ", chat)
         wish = _CLOCK_WISH.search(chat)
         if wish and not self.address:
-            notes.append(f"Customer said: {wish[0].strip()}")
+            if not self.when.outside:  # we tell them it is not possible, so the courier must not be asked for it
+                notes.append(f"Customer said: {wish[0].strip()}")
             chat = _CLOCK_WISH.sub(" ", chat)
         return ". ".join(notes), chat
 

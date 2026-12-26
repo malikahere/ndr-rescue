@@ -35,13 +35,7 @@ python manage.py runserver           # terminal 1
 python manage.py run_worker          # terminal 2: polling, first messages, reminders, parked writes
 ```
 
-Every setting is explained in [.env.example](.env.example). The agent needs no LLM key. To switch on the optional fallback locally:
-
-```bash
-ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
-```
-
-The app itself reads `ANTHROPIC_API_KEY`, so a deployed copy needs a key there.
+Every setting is explained in [.env.example](.env.example). The agent needs no LLM key. To switch on the optional fallback, set `ANTHROPIC_API_KEY` in `.env` (or in the host's environment settings) and restart. It is off on the live site.
 
 ## Test hooks
 
@@ -62,7 +56,7 @@ After STOP, `messages` is an empty list. The hooks ignore brand settings, becaus
 ## Checks
 
 ```bash
-python manage.py test tests                                          # 107 tests, SQLite or Postgres
+python manage.py test tests                                          # 129 tests, SQLite or Postgres
 python manage.py run_eval eval/data/sample_conversations.jsonl       # the 300 sample customers
 python manage.py run_eval "eval/data/holdout_*.jsonl" --failures     # prints wrong transcripts
 python scripts/smoke_live.py https://ndr-rescue-gw6l.onrender.com  # 10 chats through the hooks, checked in the real TMS
@@ -95,8 +89,24 @@ The dev, red-team and sealed conversations were written by AI agents, not by rea
 | G2 Tone, actions and languages per brand | Done | Console → Brands |
 | Bonus: Hindi and Tamil script | Done | |
 | Bonus: pincode check during the chat | Done | |
-| Bonus: voice call | Demo | In the browser (Chrome). It does not dial a phone |
+| Bonus: voice call | Demo | In the browser. It does not dial a phone. Tamil speech needs a Tamil voice on the computer: Edge has one, Chrome may not |
 | LLM fallback | Built, not tested with a live key | [llm.py](rescue/agent/llm.py) |
+
+## What changed after trying it out
+
+I tried the first version by hand, then had Claude Code test it the way a business team would. These were fixed:
+
+| What was wrong | Now |
+|---|---|
+| The rescue rate mixed live, demo, sample and test chats | Each source is counted on its own, and the live feed is the default. It shows 0% because sandbox customers never answer, and the page says so |
+| "I have reported this to the delivery team", but nobody was told | It says what really happens: a note on the parcel, which goes to the courier with the booking. The desk can filter for it |
+| Customers waiting for a person were mixed in with silent ones | They come first, longest wait on top |
+| After "I am connecting you to a person", an "ok" restarted the questions | The agent waits for the person |
+| "What did I order?", "How much?" and "Is this a scam?" got the same block of text | Each gets its own short answer |
+| "Can you deliver at 9 pm?" got "Which day?" | It says the last slot is 4 to 8, in all four languages |
+| Voice calls spelled out Hinglish words | Hinglish is spoken by a Hindi voice, Tamil by a Tamil one |
+| `stop kar do` and similar were not always understood | They end the chat, and "near the bus stop" does not |
+| Plain white pages | A WhatsApp look |
 
 **Known limits**
 
@@ -122,5 +132,6 @@ One container runs the web server and the worker ([start.sh](start.sh)). The [Do
 | Code, tests and documents | Written by Claude Code from the brief, the kick-off transcript, the sample data and my instructions (Django and HTML, commit as we go) |
 | TMS behaviour | Claude Code probed the sandbox first. That is how we found that idempotency keys are shared across a whole account, and that a past slot is accepted |
 | Review | Separate AI agents attacked the finished build: one per language, one on the write path and security, one on the UI, one as a strict judge. Their findings led to the shipment lease, the strict "yes" check and the rewritten metrics |
+| My part | I set the direction, tried the app by hand, reported what was wrong, chose what to fix, and rejected features I did not want (desk alerts, a savings calculator). Claude Code wrote the fixes |
 | Test conversations | AI-written, as described above |
 | Inside the product | Rules decide and templates speak. An LLM is an optional fallback that labels one masked message. It never writes to a customer or to the TMS |

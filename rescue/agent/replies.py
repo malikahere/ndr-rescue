@@ -223,6 +223,12 @@ T = {
         "hi": "डिलीवरी कब करें? दिन ({days}) और सुबह, दोपहर या शाम बताइए।",
         "ta": "எப்போது டெலிவரி செய்யலாம்? நாள் ({days}), காலை, மதியம் அல்லது மாலை சொல்லுங்கள்.",
     },
+    "cash_or_online": {
+        "en": "Would you like to pay online now, or keep cash and choose a new day ({days}) and time?",
+        "hinglish": "Aap online pay karenge, ya cash ke saath naya din ({days}) aur time chunenge?",
+        "hi": "आप ऑनलाइन भुगतान करेंगे, या नकद के साथ नया दिन ({days}) और समय चुनेंगे?",
+        "ta": "ஆன்லைனில் செலுத்துகிறீர்களா, அல்லது ரொக்கத்துடன் புதிய நாள் ({days}), நேரம் தேர்வு செய்கிறீர்களா?",
+    },
     # --- return ---
     "confirm_rto": {
         "en": "Understood. Shall we return the parcel to {brand}? Reply YES to confirm the return.",
@@ -273,17 +279,47 @@ T = {
         "hi": "ठीक है। हमारी टीम से कोई यहीं जवाब देगा।",
         "ta": "சரி. எங்கள் குழுவில் ஒருவர் இங்கே பதில் அளிப்பார்.",
     },
-    "about": {
-        "en": "This is Dellivery, the courier for your {brand} order: {item}, ₹{amount} {payment}. I will never ask for your OTP or bank details.",
-        "hinglish": "Yeh Dellivery hai, aapke {brand} order ka courier: {item}, ₹{amount} {payment}. Main kabhi OTP ya bank details nahi maangunga.",
-        "hi": "यह Dellivery है, आपके {brand} ऑर्डर का कूरियर: {item}, ₹{amount} {payment}। मैं कभी OTP या बैंक की जानकारी नहीं माँगूँगा।",
-        "ta": "இது Dellivery, உங்கள் {brand} ஆர்டரின் கூரியர்: {item}, ₹{amount} {payment}. OTP அல்லது வங்கி விவரங்களை ஒருபோதும் கேட்க மாட்டேன்.",
+    "who_we_are": {
+        "en": "This is Dellivery, the courier for your {brand} order. I will never ask for your OTP or bank details.",
+        "hinglish": "Yeh Dellivery hai, aapke {brand} order ka courier. Main kabhi OTP ya bank details nahi maangunga.",
+        "hi": "यह Dellivery है, आपके {brand} ऑर्डर का कूरियर। मैं कभी OTP या बैंक की जानकारी नहीं माँगूँगा।",
+        "ta": "இது Dellivery, உங்கள் {brand} ஆர்டரின் கூரியர். OTP அல்லது வங்கி விவரங்களை ஒருபோதும் கேட்க மாட்டேன்.",
+    },
+    "which_item": {
+        "en": "It is your {brand} order: {item}.",
+        "hinglish": "Yeh aapka {brand} order hai: {item}.",
+        "hi": "यह आपका {brand} ऑर्डर है: {item}।",
+        "ta": "இது உங்கள் {brand} ஆர்டர்: {item}.",
+    },
+    "pay_cash": {
+        "en": "You pay ₹{amount} in cash when the parcel arrives.",
+        "hinglish": "Parcel aane par ₹{amount} cash dena hai.",
+        "hi": "पार्सल आने पर ₹{amount} नकद देने हैं।",
+        "ta": "பார்சல் வரும்போது ₹{amount} ரொக்கமாகச் செலுத்த வேண்டும்.",
+    },
+    "pay_nothing": {
+        "en": "This order is set to online payment, so the courier will not ask for cash.",
+        "hinglish": "Yeh order online payment par hai, courier cash nahi maangega.",
+        "hi": "यह ऑर्डर ऑनलाइन भुगतान पर है, कूरियर नकद नहीं माँगेगा।",
+        "ta": "இந்த ஆர்டர் ஆன்லைன் கட்டணத்தில் உள்ளது, கூரியர் ரொக்கம் கேட்க மாட்டார்.",
+    },
+    "too_late": {
+        "en": "Our last delivery slot is 4 to 8 in the evening, so we cannot come later than that.",
+        "hinglish": "Hamara aakhri delivery slot shaam 4 se 8 baje ka hai, uske baad hum nahi aa sakte.",
+        "hi": "हमारा आखिरी डिलीवरी स्लॉट शाम 4 से 8 बजे का है, उसके बाद हम नहीं आ सकते।",
+        "ta": "எங்கள் கடைசி டெலிவரி நேரம் மாலை 4 முதல் 8 மணி வரை. அதற்குப் பிறகு வர முடியாது.",
+    },
+    "too_early": {
+        "en": "Our first delivery slot is 9 to 12 in the morning, so we cannot come earlier than that.",
+        "hinglish": "Hamara pehla delivery slot subah 9 se 12 baje ka hai, usse pehle hum nahi aa sakte.",
+        "hi": "हमारा पहला डिलीवरी स्लॉट सुबह 9 से 12 बजे का है, उससे पहले हम नहीं आ सकते।",
+        "ta": "எங்கள் முதல் டெலிவரி நேரம் காலை 9 முதல் 12 மணி வரை. அதற்கு முன் வர முடியாது.",
     },
     "sorry_no_attempt": {
-        "en": "I am sorry nobody reached you. I have reported this to the delivery team.",
-        "hinglish": "Maafi chahte hain ki koi aap tak nahi pahuncha. Maine team ko report kar diya hai.",
-        "hi": "क्षमा करें कि कोई आप तक नहीं पहुँचा। मैंने टीम को इसकी सूचना दे दी है।",
-        "ta": "யாரும் உங்களை அணுகாததற்கு மன்னிக்கவும். இதை டெலிவரி குழுவிடம் தெரிவித்துள்ளேன்.",
+        "en": "I am sorry nobody reached you. I have noted this on your parcel for our team.",
+        "hinglish": "Maafi chahte hain ki koi aap tak nahi pahuncha. Maine team ke liye yeh aapke parcel par note kar diya hai.",
+        "hi": "क्षमा करें कि कोई आप तक नहीं पहुँचा। मैंने टीम के लिए यह आपके पार्सल पर नोट कर दिया है।",
+        "ta": "யாரும் உங்களை அணுகாததற்கு மன்னிக்கவும். எங்கள் குழுவுக்காக இதை உங்கள் பார்சலில் குறித்துள்ளேன்.",
     },
     "welcome": {
         "en": "Thank you. Have a good day!",

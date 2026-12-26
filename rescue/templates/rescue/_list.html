@@ -1,11 +1,11 @@
+<p class="note">These numbers count <b>{{ source_label|lower }}</b> parcels only.{% if source == "live" %} Demo, sample and test chats are kept out.{% if m.contacted and not m.rescued %} Customers in the sandbox feed are made up and do not answer, so 0% here says nothing about real customers.{% endif %}{% elif source == "simulated" %} They are played back from the sample conversations and always answer, so do not read them as a forecast.{% elif source == "demo" %} The customers are people trying the demo.{% else %} They come from automated tests, not from customers.{% endif %} The list below shows every chat that matches the filters.</p>
 <div class="tiles">
   <div class="tile main"><span class="muted small">Rescued</span><b>{{ m.rescued_pct }}%</b><span class="small">{{ m.rescued }} of {{ m.contacted }} have a new delivery booked</span></div>
   <div class="tile"><span class="muted small">Contacted</span><b>{{ m.contacted }}</b><span class="small muted">{{ m.replied_pct }}% replied</span></div>
   <div class="tile"><span class="muted small">Resolved</span><b>{{ m.resolved }}</b><span class="small muted">booked or returned</span></div>
-  <div class="tile"><span class="muted small">Needs a person</span><b>{{ m.needs_human }}</b></div>
+  <div class="tile"><span class="muted small">Needs a person</span><b>{{ queue.waiting }}</b><span class="small muted">waiting for an answer in the list below, {{ queue.total }} with silent customers</span></div>
   <div class="tile"><span class="muted small">Median time to resolve</span><b>{% if m.median_minutes is None %}–{% elif m.median_minutes < 1 %}under 1 min{% else %}{{ m.median_minutes }} min{% endif %}</b></div>
 </div>
-{% if m.simulated %}<p class="note">{{ m.simulated }} of these {{ m.contacted }} customers are played back from the sample conversations. Pick “Live feed” or “Try-it demo” under Source to leave them out.</p>{% endif %}
 <div class="card scroll">
 <table>
   <thead><tr><th>Shipment</th><th>Customer</th><th>Failed because</th><th>Status</th><th>Outcome</th><th>Started</th></tr></thead>
@@ -16,7 +16,8 @@
       <td>{{ c.shipment.customer_name }}<div class="muted small">{{ c.shipment.phone_masked }} · {{ c.get_language_display }}</div></td>
       <td>{{ c.shipment.reason_label }}{% if c.no_attempt_claimed %}<div class="small" style="color:var(--bad)">Says nobody came</div>{% endif %}</td>
       <td><span class="chip {{ c.status }}">{{ c.get_status_display }}</span>
-        {% if c.assigned_to %}<div class="small muted">{{ c.assigned_to.username }}</div>{% elif c.needs_human %}<div class="small" style="color:var(--warn)">{{ c.handoff_reason }}</div>{% endif %}</td>
+        {% if c.assigned_to %}<div class="small muted">{{ c.assigned_to.username }}</div>{% elif c.needs_human %}<div class="small" style="color:var(--warn)">{{ c.handoff_reason }}</div>{% endif %}
+        {% if c.waiting_since %}<div class="small wait">Waiting {{ c.waiting_since|timesince }}</div>{% endif %}</td>
       <td>{{ c.get_outcome_display|default:"–" }}{% if c.failed_again %} <span class="small" style="color:var(--bad)">failed again</span>{% endif %}{% if c.shipment.next_attempt_date and c.outcome %}<div class="muted small">{{ c.shipment.next_attempt_date|date:"D j M" }}, {{ c.shipment.next_attempt_slot }}</div>{% endif %}</td>
       <td>{{ c.started_at|date:"j M, H:i" }}</td>
     </tr>

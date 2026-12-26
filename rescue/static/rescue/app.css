@@ -62,3 +62,4 @@ details { border-top: 1px solid var(--line); padding: 8px 0; } summary { cursor:
 .demo { display: grid; grid-template-columns: minmax(0, 460px) minmax(0, 1fr); gap: 20px; max-width: 1080px; margin: 0 auto; }
 @media (max-width: 860px) { .split, .demo { grid-template-columns: minmax(0, 1fr); } main { padding: 14px; } }
 @media (max-width: 480px) { .phone.alone { height: 100dvh; border: 0; border-radius: 0; } }
+.wait { color: var(--bad); font-weight: 600; }

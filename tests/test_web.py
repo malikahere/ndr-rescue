@@ -5,9 +5,10 @@ from datetime import timedelta
 from django.contrib.auth.models import User
 from django.urls import reverse
 
+from rescue import clock
 from rescue.agent import replies, speech
 from rescue.models import BrandConfig, Conversation, Shipment, Tenant
-from rescue.services import metrics, orchestrator, worker
+from rescue.services import metrics, orchestrator, queue, worker
 from rescue.simulation.scoring import MONDAY
 from rescue.views.api import webhook_token
 
@@ -276,3 +277,67 @@ class VoiceCallTests(RescueTestCase):
     def test_asking_for_a_human_out_loud(self):
         conversation, _ = self.talk("ह्यूमन", language="hi")
         self.assertTrue(conversation.needs_human)
+
+
+class DeskQueueTests(RescueTestCase):
+    def setUp(self):
+        super().setUp()
+        self.ops = User.objects.create_user("ops")
+        self.client.force_login(self.ops)
+
+    def order(self):
+        return [c.shipment.awb for c in self.client.get(reverse("console")).context["page"]]
+
+    def test_longest_waiting_customer_first_and_silent_ones_after(self):
+        silent, _ = self.talk(awb="SILENT", phone="9000000001")
+        for minutes, awb in ((0, "FIRST"), (20, "SECOND")):
+            with clock.freeze(MONDAY + timedelta(minutes=minutes)):
+                self.talk("I want to talk to a human", awb=awb, phone=f"90000001{minutes:02}")
+        with clock.freeze(MONDAY + timedelta(minutes=30)):
+            orchestrator.hand_to_desk(silent, queue.SILENT)
+            self.talk(awb="NEW", phone="9000000004")
+        self.assertEqual(self.order(), ["FIRST", "SECOND", "SILENT", "NEW"])
+        page = self.client.get(reverse("console"))
+        self.assertEqual(page.context["queue"], {"total": 3, "waiting": 2})
+        self.assertContains(page, "Waiting ", count=2)
+
+    def test_asking_twice_does_not_lose_your_place(self):
+        first, _ = self.talk("I want to talk to a human", awb="FIRST", phone="9000000001")
+        with clock.freeze(MONDAY + timedelta(minutes=5)):
+            self.talk("I want to talk to a human", awb="SECOND", phone="9000000002")
+        with clock.freeze(MONDAY + timedelta(minutes=9)):
+            orchestrator.receive(first.pk, "let me talk to a manager")
+        self.assertEqual(self.order(), ["FIRST", "SECOND"])
+
+    def test_after_a_take_over_the_wait_starts_at_the_unanswered_message(self):
+        chat, _ = self.talk("I want to talk to a human")
+        orchestrator.take_over(chat.pk, self.ops)
+        with clock.freeze(MONDAY + timedelta(minutes=10)):
+            orchestrator.desk_message(chat.pk, self.ops, "Hello, how can I help?")
+        for minutes in (12, 15):
+            with clock.freeze(MONDAY + timedelta(minutes=minutes)):
+                orchestrator.receive(chat.pk, "where is it")
+        row = self.client.get(reverse("console")).context["page"][0]
+        self.assertEqual(row.waiting_since, MONDAY + timedelta(minutes=12))
+
+    def test_says_nobody_came_can_be_filtered(self):
+        self.talk("nobody came", awb="NOBODY", phone="9000000001")
+        self.talk(awb="OTHER", phone="9000000002")
+        self.assertEqual([c.shipment.awb for c in self.client.get(reverse("console") + "?nobody_came=1").context["page"]], ["NOBODY"])
+
+
+class HonestHeadlineTests(RescueTestCase):
+    def test_only_the_live_feed_counts_unless_a_source_is_picked(self):
+        self.client.force_login(User.objects.create_user("ops"))
+        self.talk(awb="LIVE", phone="9000000001")
+        for number, source in enumerate(("demo", "simulated", "eval")):
+            self.source = source
+            self.talk("tomorrow evening", "yes", awb=source, phone=f"900000001{number}")
+        for name in ("metrics", "console"):
+            page = self.client.get(reverse(name))
+            self.assertEqual((page.context["m"]["contacted"], page.context["m"]["rescued"]), (1, 0), name)
+            self.assertContains(page, "live feed")
+            self.assertEqual(self.client.get(reverse(name) + "?source=demo").context["m"]["rescued"], 1, name)
+        page = self.client.get(reverse("metrics"))
+        self.assertEqual({row["value"] for row in page.context["by_source"]}, {"live", "demo", "simulated", "eval"})
+        self.assertEqual(sum(row["contacted"] for row in page.context["by_reason"]), 1)

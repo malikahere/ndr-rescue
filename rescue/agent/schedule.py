@@ -164,6 +164,7 @@ class DayInfo:
         self.asap = False
         self.too_far = False
         self.negated_slot = None
+        self.outside = ""  # too_late / too_early: they named an hour when we do not deliver
 
     def __bool__(self):
         return bool(self.day or self.slot or self.anytime or self.asap or self.too_far)
@@ -207,6 +208,9 @@ def read(text, today=None, time_asked=False):
         live = [c for c in _clock_mentions(text, time_asked) if not _negated(text, c[0], c[1])]
     if live:
         info.slot = live[-1][2]
+    info.outside = _outside_hours(text)
+    if info.outside:
+        info.slot = "evening" if info.outside == "too_late" else "morning"
     dead = [s for s in slots if s not in live]
     if dead:
         info.negated_slot = dead[-1][2]
@@ -322,6 +326,55 @@ def _slot_from_clock(m):
     if hour < 12:
         return "afternoon" if after and hour >= 11 else "morning"
     return "afternoon" if hour < 16 else "evening"
+
+
+_NIGHT = words(r"night|nite|tonight|raat|रात|இரவு|ராத்திரி|நைட்|rathiri|midnight")
+_NOT_A_WISH = re.compile(  # "he came at 9 pm yesterday", "not after 9 pm", "I reach home at 9 pm"
+    r"\b(?:yesterday|called|came|was|were|did|didn'?t|not|don'?t|never|nahi|mat|tha|thi|aaya|busy|reach\w*|sleep\w*|working|office)\b|नहीं|मत|था|थी|आया|வேண்டாம்|வேணாம்|வந்த|இல்ல", re.I)
+_UNTIL = re.compile(r"^\s*(?:tak|तक|வரை\S*)(?!\S)", re.I)
+
+
+def _outside_hours(text):
+    """The slots run from 9 to 8. "9 pm" is still read as evening, but we have to say it is not possible."""
+    window = next((m for m in CLOCK_RANGE.finditer(text) if m["open"] or m["unit"]), None)
+    if window:
+        start, unit = _number(window[2]), (window["unit"] or "").lower()
+        if _NOT_A_WISH.search(_clause(text, window)):
+            return ""
+        night = unit.startswith("p") or _near(_NIGHT, text, window)
+        return "too_late" if night and 8 <= start < 12 and start < _number(window[3]) else ""
+    for m in CLOCK.finditer(text):
+        pre, post, unit, ampm = m["pre"] or "", m["post"] or "", m["unit"] or "", (m["ampm"] or "").lower()
+        night = _near(_NIGHT, text, m)
+        hour = _number(m[2])
+        if not (ampm or unit or (night and m[2].isdigit())) or not 1 <= hour <= 23:
+            continue
+        if _NOT_A_WISH.search(_clause(text, m)):
+            continue
+        before = BEFORE.search(pre + post + unit) or _UNTIL.match(text[m.end():])
+        after = AFTER.search(pre + post) or "மேல்" in unit
+        if ampm.startswith("p") or (night and not ampm and 7 <= hour < 12):
+            hour += 12 if hour < 12 else 0
+        elif hour == 12 and (night or ampm.startswith("a")):
+            hour = 24
+        elif not ampm and hour < 8:
+            continue  # "7 baje" is the evening
+        past_the_hour = bool(re.search(r"[:.](?!00)\d\d", m[0]))
+        if not before and (hour > 20 or hour == 20 and (after or past_the_hour)):
+            return "too_late"
+        if ampm.startswith("a") and not after and (hour < 9 or hour == 9 and before):
+            return "too_early"
+    return ""
+
+
+def _clause(text, m):
+    """"I am not home, come at 9 pm": the "not" belongs to the other half."""
+    end = r"[,;!?।\n]|\.\s"
+    return re.split(end, text[:m.start()])[-1] + m[0] + re.split(end, text[m.end():])[0]
+
+
+def _near(pattern, text, m):
+    return bool(pattern.search(text[max(0, m.start() - 12):m.end() + 14]))
 
 
 def _past(text, mention):

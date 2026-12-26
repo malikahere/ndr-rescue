@@ -222,3 +222,50 @@ class LifeAfterBookingTests(RescueTestCase):
         conversation, _ = self.talk("I don't want it", "yes", "sorry, please bring it tomorrow evening")
         self.assertTrue(conversation.needs_human)
         self.assertEqual(self.booked(), 0)
+
+
+class StraightAnswerTests(RescueTestCase):
+    """Say what was asked, promise only what happens, and admit what we cannot do."""
+
+    def test_each_question_gets_its_own_answer(self):
+        conversation, _ = self.talk()
+        item, amount = conversation.shipment.item, str(conversation.shipment.cod_amount)
+        order, price, scam = (orchestrator.receive(conversation.pk, q)[0] for q in ("what did I order?", "how much do I have to pay?", "is this a scam?"))
+        self.assertIn(item, order)
+        self.assertNotIn("OTP", order)
+        self.assertIn(f"₹{amount}", price)
+        self.assertNotIn(item, price)
+        self.assertIn("OTP", scam)
+        self.assertNotIn(amount, scam)
+        for reply in (order, price, scam):
+            self.assertNotIn("could not reach you", reply)  # the opener is not repeated
+
+    def test_a_prepaid_customer_is_not_asked_for_cash(self):
+        conversation, _ = self.talk("send me the upi link", "yes", reason="COD_NOT_READY")
+        self.assertNotIn("in cash", orchestrator.receive(conversation.pk, "how much do I have to pay?")[0])
+
+    def test_nobody_came_promises_nothing_and_reaches_the_courier(self):
+        _, replies = self.talk("nobody came to my house!", "tomorrow evening", "yes")
+        self.assertNotIn("reported", replies[0])
+        self.assertIn("nobody came", self.tms.notes[-1])
+
+    def test_nine_pm_is_not_possible(self):
+        for number, (text, language, word) in enumerate((
+            ("can you deliver at 9pm", "en", "4 to 8"), ("raat 9 baje aana", "hinglish", "4 se 8"),
+            ("रात 9 बजे आना", "hi", "4 से 8"), ("ராத்திரி 9 மணிக்கு வாங்க", "ta", "4 முதல் 8"),
+        )):
+            _, replies = self.talk(text, awb=f"DLVN{number}", phone=f"900000002{number}", language=language)
+            self.assertIn(word, replies[0], text)
+
+    def test_seven_am_is_not_possible(self):
+        self.assertIn("9 to 12", self.talk("come tomorrow at 7 am")[1][0])
+
+    def test_hours_we_can_do_are_not_refused(self):
+        for number, text in enumerate(("tomorrow 7 pm", "tomorrow before 9 pm", "the courier came at 9 pm yesterday", "tomorrow after 10 am")):
+            _, replies = self.talk(text, awb=f"DLVH{number}", phone=f"900000003{number}")
+            self.assertNotIn("we cannot come", replies[0], text)
+
+    def test_yes_with_nine_pm_is_not_a_yes_to_the_evening_slot(self):
+        _, replies = self.talk("tomorrow evening", "yes, 9pm")
+        self.assertEqual(self.booked(), 0)
+        self.assertIn("cannot come later", replies[-1])

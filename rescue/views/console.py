@@ -12,7 +12,7 @@ from django.views.decorators.http import require_GET, require_POST
 from .. import crypto
 from ..agent import address, schedule
 from ..models import ACTIONS, LANGUAGES, REASONS, BrandConfig, Conversation, LlmCall, Shipment, WriteBack
-from ..services import lease, metrics, orchestrator
+from ..services import lease, metrics, orchestrator, queue
 
 TMS_ERRORS = {
     "SUNDAY": "there is no delivery on Sundays", "BAD_DATE": "the day must be within the next 3 days",
@@ -29,21 +29,30 @@ FILTERS = {  # query parameter -> (label, choices, model field)
 }
 
 
-def filtered(request):
+def filtered(request, params=None):
     """Apply the list filters from the query string."""
+    params = request.GET if params is None else params
     rows = Conversation.objects.select_related("shipment", "assigned_to")
     for name, (_, choices, field) in FILTERS.items():
-        value = request.GET.get(name)
+        value = params.get(name)
         if value in dict(choices):
             rows = rows.filter(**{field: value})
-    if request.GET.get("brand"):
-        rows = rows.filter(shipment__brand=request.GET["brand"])
-    if request.GET.get("desk"):
+    if params.get("brand"):
+        rows = rows.filter(shipment__brand=params["brand"])
+    if params.get("desk"):
         rows = rows.filter(needs_human=True)
-    search = (request.GET.get("q") or "").strip()
+    if params.get("nobody_came"):
+        rows = rows.filter(no_attempt_claimed=True)
+    search = (params.get("q") or "").strip()
     if search:
         rows = rows.filter(Q(shipment__awb__icontains=search) | Q(shipment__customer_name__icontains=search))
     return rows
+
+
+def _numbers(request, rows):
+    """The tiles: one source at a time, and which one."""
+    source = metrics.source_in(request.GET)
+    return {"m": metrics.summary(rows.filter(source=source)), "source": source, "source_label": dict(Conversation.SOURCES)[source]}
 
 
 def _filter_menus(request):
@@ -59,14 +68,14 @@ def _filter_menus(request):
 @require_GET
 def conversation_list(request):
     """?partial=1 returns only the table, which the page re-fetches every few seconds."""
-    rows = filtered(request).order_by("-needs_human", "-started_at")
-    page = Paginator(rows, 25).get_page(request.GET.get("page"))
+    rows = filtered(request)
+    page = Paginator(queue.ordered(rows), 25).get_page(request.GET.get("page"))
     query = request.GET.copy()
     query.pop("page", None), query.pop("partial", None)
-    context = {"page": page, "query": query.urlencode(), "m": metrics.summary(filtered(request))}
+    context = {"page": page, "query": query.urlencode(), "queue": queue.size(rows), **_numbers(request, rows)}
     if request.GET.get("partial"):
         return render(request, "rescue/_list.html", context)
-    context.update(menus=_filter_menus(request), q=request.GET.get("q", ""), desk=request.GET.get("desk"))
+    context.update(menus=_filter_menus(request), q=request.GET.get("q", ""), desk=request.GET.get("desk"), nobody_came=request.GET.get("nobody_came"))
     return render(request, "rescue/list.html", context)
 
 
@@ -156,9 +165,17 @@ def metrics_page(request):
         shipments = shipments.filter(brand=request.GET["brand"])
     if request.GET.get("reason"):
         shipments = shipments.filter(reason_code=request.GET["reason"])
+    numbers = _numbers(request, rows)
+    one_source = rows.filter(source=numbers["source"])
+    every_source = request.GET.copy()
+    every_source.pop("source", None)
+    menus = _filter_menus(request)
+    for menu in menus:
+        if menu["name"] == "source":  # never a mix, so there is no "All" here
+            menu.update(value=numbers["source"], required=True)
     return render(request, "rescue/metrics.html", {
-        "m": metrics.summary(rows), "on_time": metrics.reached_on_time(shipments), "by_source": metrics.breakdown(rows, "source"), "menus": _filter_menus(request),
-        "by_reason": metrics.breakdown(rows, "shipment__reason_code"), "by_brand": metrics.breakdown(rows, "shipment__brand"),
+        **numbers, "on_time": metrics.reached_on_time(shipments), "by_source": metrics.breakdown(filtered(request, every_source), "source"), "menus": menus,
+        "by_reason": metrics.breakdown(one_source, "shipment__reason_code"), "by_brand": metrics.breakdown(one_source, "shipment__brand"),
     })
 
 

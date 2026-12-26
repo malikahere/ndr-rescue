@@ -2,7 +2,7 @@
 {% block title %}Conversations{% endblock %}
 {% block main %}
 <h1>Conversations</h1>
-<p class="muted">Updates every few seconds. Customers waiting for a person come first.</p>
+<p class="muted">Updates every few seconds. Customers waiting for an answer come first, longest wait on top.</p>
 {% include "rescue/_filters.html" with show_search=True %}
 <div id="live">{% include "rescue/_list.html" %}</div>
 {% endblock %}

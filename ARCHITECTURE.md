@@ -30,6 +30,7 @@ flowchart LR
 | Consent | Decides whether a message is a real yes | [consent.py](rescue/agent/consent.py) |
 | Orchestrator | Loads, locks, saves, sends. The only code that runs a decision | [orchestrator.py](rescue/services/orchestrator.py) |
 | Write-back | Outbox, retries, read-back | [writeback.py](rescue/services/writeback.py) |
+| Desk queue | Who to answer first. Nothing extra is stored: the wait is read from the timeline | [queue.py](rescue/services/queue.py) |
 | TMS client | Timeouts, backoff, `Retry-After`, 30 calls a minute, paging | [tms.py](rescue/tms.py) |
 | Worker | Everything that happens without a customer message | [worker.py](rescue/services/worker.py) |
 
