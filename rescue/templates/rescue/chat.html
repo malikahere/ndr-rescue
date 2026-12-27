@@ -6,13 +6,15 @@
   <meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
   <title>Dellivery</title>
   <link rel="stylesheet" href="{% static 'rescue/app.css' %}">
+  <script src="{% static 'rescue/theme.js' %}"></script>
 </head>
 <body>
 <main {% if c.source != 'demo' %}style="padding:0"{% endif %}>
 <div class="{% if c.source == 'demo' %}demo{% endif %}" id="chat" data-url="{% url 'chat-messages' c.pk %}" data-csrf="{{ csrf_token }}">
   <section class="phone {% if c.source != 'demo' %}alone{% endif %}" aria-label="Chat">
     <header><span class="avatar" aria-hidden="true">📦</span><div><b>Dellivery</b><span class="small">{{ s.brand }} order</span></div>
-      <a href="{% url 'call' c.pk %}">📞 Voice call</a></header>
+      <a href="{% url 'call' c.pk %}">📞 Voice call</a>
+      <button type="button" class="theme"><span class="to-dark">🌙 Dark</span><span class="to-light">☀️ Light</span></button></header>
     <div class="thread" id="thread" aria-live="polite"></div>
     {% if c.source == 'demo' %}
     <div class="quick">

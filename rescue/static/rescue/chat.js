@@ -23,6 +23,7 @@ function show(data) {
     thread.append(bubble);
     thread.scrollTop = thread.scrollHeight;
   }
+  showOptions(data.options);
   const panel = document.getElementById("panel");
   if (!panel || !data.panel) return;
   document.getElementById("status").textContent = data.status;
@@ -37,11 +38,59 @@ function show(data) {
   );
 }
 
+// Day and time buttons under the question. A tap on a day, then on a time, sends a normal message.
+let options = null;
+let chosen = "";
+const choices = node("div", "bubble left options");
+choices.setAttribute("role", "group");
+
+function showOptions(fresh) {
+  const changed = JSON.stringify(fresh) !== JSON.stringify(options);
+  options = fresh;
+  if (!options) return choices.remove();
+  if (changed) {
+    chosen = options.days.some((day) => day.date === options.chosen) ? options.chosen : "";
+    drawOptions();
+  }
+  if (thread.lastElementChild === choices) return;
+  thread.append(choices); // always right below the newest message
+  thread.scrollTop = thread.scrollHeight;
+}
+
+function option(label, on, tap) {
+  const button = node("button", on ? "" : "plain", label);
+  button.type = "button";
+  button.addEventListener("click", tap);
+  return button;
+}
+
+function drawOptions() {
+  const days = node("div", "row");
+  for (const day of options.days) {
+    const button = option(day.label, day.date === chosen, () => {
+      chosen = day.date;
+      drawOptions();
+      thread.scrollTop = thread.scrollHeight;
+      choices.querySelector(".times button").focus();
+    });
+    button.setAttribute("aria-pressed", day.date === chosen);
+    days.append(button);
+  }
+  choices.setAttribute("aria-label", options.title);
+  choices.replaceChildren(node("b", "", options.title), days);
+  const day = options.days.find((d) => d.date === chosen);
+  if (!day) return;
+  const times = node("div", "row times");
+  times.append(...day.times.map((time) => option(time.label, false, () => say(time.send, false))));
+  choices.append(times);
+}
+
 async function refresh() {
   if (busy) return;
   try {
     const response = await fetch(`${box.dataset.url}?after=${last}`);
-    if (response.ok) show(await response.json());
+    const data = response.ok && await response.json();
+    if (data && !busy) show(data); // a message is on its way: its own answer is newer
   } catch { /* offline: the next poll tries again */ }
 }
 
@@ -60,7 +109,7 @@ function notice(text) {
   thread.scrollTop = thread.scrollHeight;
 }
 
-async function say(text) {
+async function say(text, focus = true) {
   if (!text.trim() || busy) return;
   busy = true;
   form.querySelector("button").disabled = true;
@@ -68,6 +117,7 @@ async function say(text) {
   try {
     const sending = post(`${box.dataset.url}?after=${last}`, { text });
     input.value = "";
+    choices.remove();
     thread.append(typing);
     thread.scrollTop = thread.scrollHeight;
     const response = await sending;
@@ -88,7 +138,7 @@ async function say(text) {
   }
   busy = false;
   form.querySelector("button").disabled = false;
-  input.focus();
+  if (focus) input.focus(); // after a tap on an option, a phone keyboard would only be in the way
 }
 
 form.addEventListener("submit", (event) => { event.preventDefault(); say(input.value); });

@@ -7,7 +7,7 @@ from django.conf import settings
 from django.urls import reverse
 
 from .. import clock
-from ..agent import brain, language, llm, replies, schedule, speech
+from ..agent import brain, language, llm, picker, replies, schedule, speech
 from ..agent.signals import promises_something, wants_to_stop
 from ..models import BrandConfig, Conversation, Message, Pincode, Shipment, WriteBack
 from ..tms import TmsClient, TmsError, TmsUnavailable
@@ -201,6 +201,15 @@ def _context(conversation, config):
         check_pincode=lambda pincode: check_pincode(shipment.tenant, pincode),
         classify=(lambda text, asked: llm.classify(text, names, asked, clock.ist_today(), conversation)) if llm.available() else None,
     )
+
+
+def day_options(conversation):
+    """The days and times this customer can tap, or None when the agent is not asking for one."""
+    shipment = conversation.shipment
+    if conversation.assigned_to_id or optout.is_opted_out(shipment, conversation.source):
+        return None  # a person has the chat, or they said STOP
+    config = BrandConfig.for_shipment(shipment)
+    return picker.build(conversation.draft, _context(conversation, config), conversation.language)
 
 
 def check_pincode(tenant, pincode):

@@ -69,6 +69,7 @@ def chat_messages(request, conversation_id):
         ],
         "voice": VOICE[conversation.language],
         "status": conversation.get_status_display(),
+        "options": orchestrator.day_options(conversation),
         "panel": panel(conversation) if conversation.source == "demo" else None,
     })
 
