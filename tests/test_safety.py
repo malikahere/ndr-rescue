@@ -4,6 +4,8 @@ import sys
 from types import SimpleNamespace
 from unittest import mock
 
+import requests
+
 from rescue.agent import masking, replies
 from rescue.agent.signals import wants_to_stop
 from rescue.models import Conversation, LlmCall, OptOut
@@ -132,6 +134,22 @@ class LlmTests(RescueTestCase):
         self.assertNotIn("Asha", prompt)
         self.assertEqual(LlmCall.objects.get().prompt, prompt)
         self.assertGreater(LlmCall.objects.get().cost_inr, 0)
+
+    def test_groq_gets_the_masked_message_and_a_used_up_limit_is_harmless(self):
+        answer = mock.Mock(status_code=200)
+        answer.json.return_value = {
+            "choices": [{"finish_reason": "stop", "message": {"content": '{"intent":"deliver","day_offset":1,"slot":"evening"}'}}],
+            "usage": {"prompt_tokens": 400, "completion_tokens": 50},
+        }
+        limit = mock.Mock(status_code=429)
+        limit.raise_for_status.side_effect = requests.HTTPError(response=limit)
+        with self.settings(GROQ_API_KEY="test"), mock.patch("rescue.agent.llm.requests.post", side_effect=[answer, limit]) as post:
+            _, understood = self.talk("Asha zyx qwv 98 vbn", awb="DLVT1", phone="9000000001")
+            _, refused = self.talk("zyx qwv", awb="DLVT2", phone="9000000002")
+        self.assertIn("Is that correct", understood[-1])
+        self.assertIn("only help with your", refused[-1])
+        self.assertNotIn("Asha", str(post.call_args_list[0].kwargs["json"]["messages"]))
+        self.assertEqual(LlmCall.objects.order_by("id").last().error, "HTTPError 429")
 
     def test_address_text_is_never_sent(self):
         with self.settings(ANTHROPIC_API_KEY="test"), self.fake_client('{"intent":"off_topic","day_offset":null,"slot":null}'):

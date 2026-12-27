@@ -13,6 +13,7 @@ import requests
 from django.test import override_settings
 
 from .. import clock
+from ..agent.llm import GROQ_URL
 
 SERVED = {"560", "400", "110", "226", "500", "600", "641", "411", "302", "800"}
 
@@ -133,8 +134,15 @@ class FakeTms:
     @contextmanager
     def installed(self):
         """Route every TmsClient to this object, without real waiting or rate limits."""
+        real = requests.Session.request
+
+        def send(session, method, url, **kwargs):
+            if url == GROQ_URL:  # only reached with a key, see run_eval --llm and check_llm
+                return real(session, method, url, **kwargs)
+            return self.request(method, url, **kwargs)
+
         with (
-            mock.patch.object(requests.Session, "request", lambda _session, *a, **k: self.request(*a, **k)),
+            mock.patch.object(requests.Session, "request", send),
             mock.patch("rescue.tms.TmsClient.BACKOFF", [0]),
             override_settings(TMS_RATE_PER_MINUTE=10**6, TMS_BACKGROUND_RATE=10**6),
         ):

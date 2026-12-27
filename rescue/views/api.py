@@ -134,7 +134,7 @@ def health(request):
         "writes_pending": WriteBack.objects.filter(status=WriteBack.PENDING).count(),
         "eval_hooks": settings.EVAL_HOOKS_ENABLED,
         "llm": {
-            "enabled": llm.available(), "model": settings.LLM_MODEL if llm.available() else None,
+            "enabled": llm.available(), "model": llm.model() if llm.available() else None,
             "last_error": last_llm.error if last_llm else "",
         },
     })

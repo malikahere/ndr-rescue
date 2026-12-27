@@ -159,7 +159,7 @@ class DoubleTapTests(TransactionTestCase):
 
     def test_two_simultaneous_yes_book_once(self):
         fake = FakeTms()
-        with fake.installed(), self.settings(ANTHROPIC_API_KEY=""):
+        with fake.installed(), self.settings(GROQ_API_KEY="", ANTHROPIC_API_KEY=""):
             tenant = Tenant.for_key("k")
             shipment, _ = ingest.upsert(tenant, fake.add("DLVD", language="en"))
             conversation = orchestrator.start(shipment)
@@ -188,7 +188,7 @@ class DoubleTapTests(TransactionTestCase):
 class DoubleStartTests(TransactionTestCase):
     def test_two_simultaneous_starts_greet_once(self):
         fake, errors = FakeTms(), []
-        with fake.installed(), clock.freeze(MONDAY), self.settings(ANTHROPIC_API_KEY=""):
+        with fake.installed(), clock.freeze(MONDAY), self.settings(GROQ_API_KEY="", ANTHROPIC_API_KEY=""):
             shipment, _ = ingest.upsert(Tenant.for_key("k"), fake.add("DLVD", language="en"))
 
             def start():

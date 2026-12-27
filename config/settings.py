@@ -120,6 +120,8 @@ EVAL_HOOKS_ENABLED = env_bool("EVAL_HOOKS_ENABLED")
 SITE_URL = env("SITE_URL") or (f"https://{RENDER_HOST}" if RENDER_HOST else "")  # for the TMS webhook
 
 # --- LLM fallback ---
+GROQ_API_KEY = env("GROQ_API_KEY")  # free plan; used first when both keys are set
+GROQ_MODEL = env("GROQ_MODEL", "openai/gpt-oss-120b")
 ANTHROPIC_API_KEY = env("ANTHROPIC_API_KEY")
 LLM_MODEL = env("LLM_MODEL", "claude-opus-5-6")
 # USD per million tokens (input, output). Unknown models are costed at the Opus rate.
@@ -127,6 +129,7 @@ LLM_PRICES = {
     "claude-opus-5-6": (4.00, 20.00),
     "claude-sonnet-5-6": (2.00, 10.00),
     "claude-haiku-5-5": (0.10, 0.50),
+    "openai/gpt-oss-120b": (0, 0),  # Groq's free plan; put the real price here after moving to a paid one
 }
 
 # --- Worker ---

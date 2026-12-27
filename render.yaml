@@ -12,6 +12,7 @@ services:
       - { key: PYTHON_VERSION, value: 3.11.9 }
       - { key: SECRET_KEY, generateValue: true }
       - { key: DATABASE_URL, sync: false }        # Neon connection string; leave empty for throwaway SQLite
+      - { key: GROQ_API_KEY, sync: false }        # optional, free plan
       - { key: ANTHROPIC_API_KEY, sync: false }   # optional
       - { key: EVAL_HOOKS_ENABLED, value: "1" }
       - { key: SEED_DEMO, value: "1" }

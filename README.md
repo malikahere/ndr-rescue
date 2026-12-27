@@ -35,7 +35,7 @@ python manage.py runserver           # terminal 1
 python manage.py run_worker          # terminal 2: polling, first messages, reminders, parked writes
 ```
 
-Every setting is explained in [.env.example](.env.example). The agent needs no LLM key. To switch on the optional fallback, set `ANTHROPIC_API_KEY` in `.env` (or in the host's environment settings) and restart. It is off on the live site.
+Every setting is explained in [.env.example](.env.example). The agent needs no LLM key. To switch on the optional fallback, set `GROQ_API_KEY` (free plan) or `ANTHROPIC_API_KEY` in `.env` (or in the host's environment settings), restart, and check it with `python manage.py check_llm`. It is off on the live site.
 
 ## Test hooks
 
@@ -56,7 +56,7 @@ After STOP, `messages` is an empty list. The hooks ignore brand settings, becaus
 ## Checks
 
 ```bash
-python manage.py test tests                                          # 130 tests, SQLite or Postgres
+python manage.py test tests                                          # 131 tests, SQLite or Postgres
 python manage.py run_eval eval/data/sample_conversations.jsonl       # the 300 sample customers
 python manage.py run_eval "eval/data/holdout_*.jsonl" --failures     # prints wrong transcripts
 python scripts/smoke_live.py https://ndr-rescue-gw6l.onrender.com  # 10 chats through the hooks, checked in the real TMS
@@ -90,7 +90,7 @@ The dev, red-team and sealed conversations were written by AI agents, not by rea
 | Bonus: Hindi and Tamil script | Done | |
 | Bonus: pincode check during the chat | Done | |
 | Bonus: voice call | Demo | In the browser. It does not dial a phone. Tamil speech needs a Tamil voice on the computer: Edge has one, Chrome may not |
-| LLM fallback | Built, not tested with a live key | [llm.py](rescue/agent/llm.py) |
+| LLM fallback | Optional. Works with a free Groq key (tested with the real model). The Claude option is only tested with a stand-in | [llm.py](rescue/agent/llm.py) |
 
 ## What changed after trying it out
 
@@ -119,7 +119,7 @@ I tried the first version by hand, then had Claude Code test it the way a busine
 
 1. Create a Postgres database on [Neon](https://neon.tech) and copy the connection string.
 2. On [Render](https://render.com): New → Blueprint → pick this repo. [render.yaml](render.yaml) does the rest.
-3. Paste the connection string as `DATABASE_URL`. `ANTHROPIC_API_KEY` is optional.
+3. Paste the connection string as `DATABASE_URL`. `GROQ_API_KEY` and `ANTHROPIC_API_KEY` are optional.
 4. When it is live, run `python scripts/smoke_live.py https://your-app.onrender.com`.
 
 One container runs the web server and the worker ([start.sh](start.sh)). The [Dockerfile](Dockerfile) runs the same thing on any other host. Keep `SECRET_KEY` stable: it also encrypts the stored phone numbers and TMS keys.

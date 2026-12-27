@@ -17,7 +17,7 @@ class RescueTestCase(TestCase):
         logging.disable(logging.CRITICAL)
         self.addCleanup(logging.disable, logging.NOTSET)
         self.tms = FakeTms()
-        for context in (self.tms.installed(), clock.freeze(MONDAY), self.settings(ANTHROPIC_API_KEY="", TMS_API_KEY="pilot-key")):
+        for context in (self.tms.installed(), clock.freeze(MONDAY), self.settings(GROQ_API_KEY="", ANTHROPIC_API_KEY="", TMS_API_KEY="pilot-key")):
             context.__enter__()
             self.addCleanup(context.__exit__, None, None, None)
         self.tenant = Tenant.for_key("pilot-key", kind="pilot", name="Pilot")

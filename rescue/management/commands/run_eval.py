@@ -28,7 +28,7 @@ class Command(BaseCommand):
         parser.add_argument("--failures", action="store_true", help="print transcripts of wrong conversations")
         parser.add_argument("--calm", action="store_true", help="no injected TMS failures")
         parser.add_argument("--json", help="also write the summary here")
-        parser.add_argument("--llm", action="store_true", help="allow real LLM calls (needs ANTHROPIC_API_KEY)")
+        parser.add_argument("--llm", action="store_true", help="allow real LLM calls (needs a key in .env)")
 
     def handle(self, *args, files, **options):
         logging.disable(logging.WARNING)
@@ -39,7 +39,7 @@ class Command(BaseCommand):
         fake = FakeTms(*((0, 0) if options["calm"] else (0.10, 0.15)))
         connection.settings_dict["TEST"]["NAME"] = None  # in memory
         connection.creation.create_test_db(verbosity=0, autoclobber=True)
-        overrides = {} if options["llm"] else {"ANTHROPIC_API_KEY": ""}
+        overrides = {} if options["llm"] else {"GROQ_API_KEY": "", "ANTHROPIC_API_KEY": ""}
         with fake.installed(), override_settings(**overrides):
             runs = []
             for index, case in enumerate(cases):
