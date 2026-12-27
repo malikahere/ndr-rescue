@@ -134,8 +134,21 @@ def execute(writeback, background=False):
             return _fail(writeback, "WRONG_SHIPMENT_REPLAYED")
         if response.headers.get("Idempotent-Replay") == "true":
             # A replay shows the shipment as it was back then, so mirror a fresh read if we can get one.
-            return _finish(writeback, _read_back(client, writeback, deadline) or response.data, "replay")
-        return _finish(writeback, response.data, "response")
+            state = _read_back(client, writeback, deadline)
+            if writeback.error_code == "UNCONFIRMED" and state and not matches(state, writeback.action, writeback.payload):
+                return _fail(writeback, "NOT_SAVED")
+            return _finish(writeback, state or response.data, "replay")
+        if matches(response.data, writeback.action, writeback.payload):
+            return _finish(writeback, response.data, "response")
+        # The TMS said "ok" but its answer does not show our change. Look before we tell the customer.
+        log.error("write %s: the TMS accepted it but does not show it", writeback.idempotency_key)
+        state = _read_back(client, writeback, deadline)
+        if state is None:
+            WriteBack.objects.filter(pk=writeback.pk).update(error_code="UNCONFIRMED")
+            return _park(writeback)  # cannot look now; the worker reads it back later, with the same key
+        if matches(state, writeback.action, writeback.payload):
+            return _finish(writeback, state, "readback")
+        return _fail(writeback, "NOT_SAVED")  # goes to the desk
 
 
 def _read_back(client, writeback, deadline):
@@ -175,8 +188,8 @@ def _finish(writeback, state, confirmed_by):
     shipment = writeback.shipment
     mirror(shipment, state)
     writeback.status, writeback.confirmed_by = WriteBack.DONE, confirmed_by
-    writeback.finished_at = clock.now()
-    writeback.save(update_fields=["status", "confirmed_by", "finished_at"])
+    writeback.finished_at, writeback.error_code = clock.now(), ""
+    writeback.save(update_fields=["status", "confirmed_by", "finished_at", "error_code"])
     how = {"response": "", "replay": " (retry deduped by TMS)", "readback": " (response lost, confirmed by re-reading)"}
     timeline.record(
         shipment, EVENTS[writeback.action], describe(writeback) + how[confirmed_by],

@@ -6,6 +6,7 @@ The first kind comes first, longest wait on top. Nothing is stored: the wait is 
 from django.db.models import Case, DateTimeField, F, IntegerField, OuterRef, Q, Subquery, Value, When
 
 from ..models import Conversation, Event, Message
+from . import risk
 
 SILENT = "no reply after one reminder"
 NO_SLOT = "done, but no delivery slot chosen"
@@ -20,19 +21,19 @@ def customer_waits(conversation):
 
 
 def ordered(conversations):
-    """Waiting customers (longest first), then silent ones, then the rest, newest first."""
+    """Waiting customers (longest first), then silent ones (highest risk first), then the rest, newest first."""
     handed = Event.objects.filter(conversation=OuterRef("pk"), kind="HANDED_TO_DESK").order_by("-id").values("created_at")[:1]
     # With a person in the chat, the wait starts at the first message that person has not answered.
     unanswered = Message.objects.filter(conversation=OuterRef("pk"), author="customer", created_at__gt=OuterRef("last_outbound_at"))
     unanswered = unanswered.order_by("id").values("created_at")[:1]
-    return conversations.annotate(
+    return risk.for_conversations(conversations).annotate(
         rank=Case(When(WAITING, then=Value(0)), When(needs_human=True, then=Value(1)), default=Value(2), output_field=IntegerField()),
         waiting_since=Case(
             When(WAITING & Q(assigned_to__isnull=False), then=Subquery(unanswered)),
             When(WAITING, then=Subquery(handed)),
             default=None, output_field=DateTimeField(),
         ),
-    ).order_by("rank", F("waiting_since").asc(nulls_last=True), "-started_at")
+    ).order_by("rank", F("waiting_since").asc(nulls_last=True), Case(When(rank=1, then=F("risk")), default=None).desc(nulls_last=True), "-started_at")
 
 
 def size(conversations):

@@ -49,6 +49,7 @@ tbody tr:hover { background: var(--bar); } tr.needs { background: var(--warn-sof
 .chip { display: inline-block; padding: 1px 9px; border-radius: 99px; font-size: 13px; background: var(--chip); color: var(--muted); white-space: nowrap; }
 .chip.active { background: var(--blue-soft); color: var(--blue); } .chip.resolved, .chip.done { background: var(--brand-soft); color: var(--accent); }
 .chip.human, .chip.pending { background: var(--warn-soft); color: var(--warn); } .chip.opted_out, .chip.failed, .chip.superseded { background: var(--bad-soft); color: var(--bad); }
+.chip.risk-high { background: var(--bad-soft); color: var(--bad); font-weight: 600; } .chip.risk-medium { background: var(--warn-soft); color: var(--warn); }
 .note { padding: 9px 14px; border-radius: 8px; margin-bottom: 12px; background: var(--brand-soft); } .note.error { background: var(--bad-soft); color: var(--bad); } .note.warning { background: var(--warn-soft); color: var(--warn); }
 .split { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 16px; align-items: start; }
 .timeline { list-style: none; margin: 0; padding: 0 0 0 14px; border-left: 2px solid var(--line); }
@@ -71,6 +72,7 @@ details { border-top: 1px solid var(--line); padding: 8px 0; } summary { cursor:
 .phone header a { color: #fff; font-size: 14px; } .phone .thread { flex: 1; border-radius: 0; }
 .phone form { display: flex; gap: 8px; padding: 10px; background: var(--bar); } .phone form input { flex: 1; border-radius: 99px; padding: 9px 15px; min-width: 0; border-color: transparent; }
 .phone form button { border-radius: 50%; width: 42px; height: 42px; padding: 0; flex: none; display: grid; place-items: center; }
+#meter { width: 84px; height: 84px; margin: 4px auto 12px; border-radius: 50%; display: grid; place-items: center; font-size: 34px; background: var(--brand-soft); box-shadow: 0 0 0 calc(var(--level, 0) * 18px) var(--brand); transition: box-shadow .08s linear; }
 .options { white-space: normal; padding: 10px 11px; display: grid; gap: 8px; }
 .options .row { display: flex; flex-wrap: wrap; gap: 6px; } .options button { padding: 6px 12px; border-radius: 99px; font-size: 14px; }
 .options .plain { border-color: var(--accent); } .options .times { border-top: 1px solid var(--line); padding-top: 8px; }

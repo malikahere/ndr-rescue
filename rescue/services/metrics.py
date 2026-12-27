@@ -16,7 +16,7 @@ from django.db.models import Count, Exists, F, OuterRef, Q, Subquery, Sum
 from django.utils.timezone import localtime
 
 from .. import clock
-from ..models import REASONS, Conversation, LlmCall, Message, WriteBack
+from ..models import REASONS, Conversation, LlmCall, Message, Shipment, WriteBack
 
 SAVED = ["reattempt", "address", "prepaid"]
 RESCUED = Q(outcome__in=SAVED, resolved_at__isnull=False, failed_again=False)
@@ -76,6 +76,33 @@ def summary(conversations):
     }
 
 
+def shipments_of(source):
+    """The parcels behind one source. Live includes those nobody has been contacted about yet."""
+    if source == "live":
+        return Shipment.objects.filter(tenant__kind="pilot").exclude(conversations__source__in=["demo", "simulated"])
+    return Shipment.objects.filter(Exists(Conversation.objects.filter(shipment=OuterRef("pk"), source=source)))
+
+
+def kpis(shipments, conversations, numbers):
+    """The headline figures. Everything we track has failed at least once: the TMS only sends us failures.
+    "Delivered" is never reported, so a re-attempt counts as successful once its day has passed and no new
+    failure came in. `numbers` is summary(conversations)."""
+    n = shipments.aggregate(
+        shipments=Count("id"), failures=Sum("attempt_no", default=0),
+        returned=Count("id", filter=Q(tms_status__startswith="RTO")),
+    )
+    booked = latest_contacted(conversations).filter(RESCUED)
+    low, high = settings.RTO_COST_INR
+    return {
+        **n,
+        "recovered": numbers["rescued"],
+        "successful": booked.filter(shipment__next_attempt_date__lt=clock.ist_today()).count(),
+        "rto_pct": _pct(n["returned"], n["shipments"]),
+        "saved_low": numbers["rescued"] * low, "saved_high": numbers["rescued"] * high,
+        "rto_low": low, "rto_high": high,
+    }
+
+
 def reached_on_time(shipments):
     """Share of failures contacted within 30 minutes. Failures nobody has contacted count against us.
     The clock runs in contact hours only: a failure at 11 pm is due at 8:30 the next morning.
@@ -107,7 +134,7 @@ def _pct(part, whole):
 def _cost(conversations):
     """Messages and LLM only. The desk's time is not in here."""
     messages = Message.objects.filter(conversation__in=conversations).exclude(author="customer").count()
-    llm = LlmCall.objects.filter(conversation__in=conversations).aggregate(calls=Count("id"), inr=Sum("cost_inr"))
+    llm = LlmCall.objects.exclude(model__startswith="whisper").filter(conversation__in=conversations).aggregate(calls=Count("id"), inr=Sum("cost_inr"))
     whatsapp = round(messages * settings.WHATSAPP_INR_PER_MESSAGE, 2)
     llm_inr = round(float(llm["inr"] or 0), 2)
     return {"messages": messages, "whatsapp": whatsapp, "llm_calls": llm["calls"], "llm": llm_inr, "total": round(whatsapp + llm_inr, 2)}

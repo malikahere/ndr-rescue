@@ -1,5 +1,6 @@
 """Runs conversations: stores messages, asks the brain, performs TMS writes, answers the customer."""
 import logging
+import re
 from contextlib import contextmanager
 from datetime import timedelta
 
@@ -151,6 +152,8 @@ def _follow_language(conversation, text, by_voice=False):
     detected = language.detect(text, conversation.language)
     if by_voice and (conversation.language, detected) == ("hinglish", "hi"):
         return  # speech recognition writes all Hindi in Devanagari; the customer did not choose that script
+    if by_voice and detected == "hi" and conversation.language != "hi" and re.search(r"[A-Za-z]{2}", text):
+        detected = "hinglish"  # "कल evening में": both languages in one sentence
     if detected != conversation.language and detected in BrandConfig.for_shipment(conversation.shipment).languages:
         _update(conversation, language=detected)
 
@@ -201,6 +204,16 @@ def _context(conversation, config):
         check_pincode=lambda pincode: check_pincode(shipment.tenant, pincode),
         classify=(lambda text, asked: llm.classify(text, names, asked, clock.ist_today(), conversation)) if llm.available() else None,
     )
+
+
+def would_confirm(conversation, text):
+    """Would these words make the agent write to the TMS? Asked, not done. On a call, a yes that came before
+    the customer heard the whole plan is no consent."""
+    if conversation.assigned_to_id:
+        return False
+    context = _context(conversation, BrandConfig.for_shipment(conversation.shipment))
+    context.classify = context.check_pincode = None  # no network for a question we ask ourselves
+    return bool(brain.decide(conversation.draft, text, context).writes)
 
 
 def day_options(conversation):

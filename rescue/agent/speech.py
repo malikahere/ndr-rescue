@@ -8,6 +8,12 @@ import re
 from . import replies, schedule
 
 VOICE = {"en": "en-IN", "hinglish": "hi-IN", "hi": "hi-IN", "ta": "ta-IN"}
+# Said by the call page itself, between the agent's messages.
+PHRASES = {
+    "en-IN": {"wait": "One moment please.", "again": "Sorry, I did not catch that. Could you say it again?", "there": "Are you still there?"},
+    "hi-IN": {"wait": "एक मिनट रुकिए।", "again": "माफ़ कीजिए, सुनाई नहीं दिया। एक बार फिर बोलिए।", "there": "क्या आप लाइन पर हैं?"},
+    "ta-IN": {"wait": "ஒரு நிமிடம்.", "again": "மன்னிக்கவும், கேட்கவில்லை. மீண்டும் சொல்லுங்கள்.", "there": "லைனில் இருக்கிறீர்களா?"},
+}
 SILENT = {"stop_hint", "call_link"}  # only make sense on a screen
 
 _FULL = dict(zip(

@@ -7,16 +7,20 @@
   <script src="{% static 'rescue/theme.js' %}"></script>
 </head>
 <body><main>
-<div class="card" style="max-width:460px;margin:20px auto;text-align:center" id="call" data-url="{% url 'chat-messages' c.pk %}" data-csrf="{{ csrf_token }}" data-voice="{{ voice }}">
-  <h1>📞 Dellivery</h1>
+<div class="card" style="max-width:460px;margin:20px auto;text-align:center" id="call" data-url="{% url 'chat-messages' c.pk %}" data-csrf="{{ csrf_token }}" data-voice="{{ voice }}"
+     data-turn="{% url 'call-turn' c.pk %}" data-mic="{% static 'rescue/mic.js' %}" data-stt="{% if stt %}1{% endif %}">
+  <div id="meter" aria-hidden="true">📞</div>
+  <h1>Dellivery</h1>
   <p class="muted">About your {{ s.brand }} order</p>
   <p id="state" aria-live="polite">Incoming call</p>
   <div class="actions" style="justify-content:center"><button id="answer">Answer</button><button id="hang" class="danger" disabled>Hang up</button></div>
   <p class="note warning small" id="no-voice" role="status" hidden></p>
   <div class="thread" id="lines" style="margin-top:16px;text-align:left;max-height:360px;min-height:120px"></div>
-  <p class="muted small">This is a call in your browser: it speaks the agent's messages and listens to your answers. It uses the browser's own speech service and needs a microphone (Chrome or Edge). Nothing is recorded by us except the text.</p>
+  <p class="muted small">Speak English, Hindi or Hinglish as you like: the agent answers in your language, and you can interrupt it. {% if stt %}Your voice is sent to a speech service (Groq) to be turned into text.{% else %}Your browser's own speech service turns your voice into text.{% endif %} We keep the text, not the recording. Needs a microphone; works best with earphones, in Chrome or Edge.</p>
   <p class="small"><a href="{% url 'chat' c.pk %}">Back to the chat</a></p>
   <button type="button" class="theme"><span class="to-dark">🌙 Dark</span><span class="to-light">☀️ Light</span></button>
 </div></main>
+{{ phrases|json_script:"phrases" }}
+<script src="{% static 'rescue/vad.js' %}" defer></script>
 <script src="{% static 'rescue/call.js' %}" defer></script>
 </body></html>

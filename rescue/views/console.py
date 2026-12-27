@@ -12,12 +12,13 @@ from django.views.decorators.http import require_GET, require_POST
 from .. import crypto
 from ..agent import address, schedule
 from ..models import ACTIONS, LANGUAGES, REASONS, BrandConfig, Conversation, LlmCall, Shipment, WriteBack
-from ..services import lease, metrics, orchestrator, queue
+from ..services import lease, metrics, orchestrator, queue, risk
 
 TMS_ERRORS = {
     "SUNDAY": "there is no delivery on Sundays", "BAD_DATE": "the day must be within the next 3 days",
     "BAD_SLOT": "that slot does not exist", "NOT_SERVICEABLE": "we do not deliver to that pincode",
     "BAD_PINCODE": "that pincode does not exist", "OPTED_OUT": "the customer has opted out",
+    "NOT_SAVED": "the TMS said yes but does not show the change, please check it there",
 }
 
 FILTERS = {  # query parameter -> (label, choices, model field)
@@ -43,6 +44,8 @@ def filtered(request, params=None):
         rows = rows.filter(needs_human=True)
     if params.get("nobody_came"):
         rows = rows.filter(no_attempt_claimed=True)
+    if params.get("risk"):
+        rows = risk.for_conversations(rows).filter(risk__gte=risk.HIGH)
     search = (params.get("q") or "").strip()
     if search:
         rows = rows.filter(Q(shipment__awb__icontains=search) | Q(shipment__customer_name__icontains=search))
@@ -70,12 +73,14 @@ def conversation_list(request):
     """?partial=1 returns only the table, which the page re-fetches every few seconds."""
     rows = filtered(request)
     page = Paginator(queue.ordered(rows), 25).get_page(request.GET.get("page"))
+    for c in page:
+        c.risk_level = risk.level(c.risk)
     query = request.GET.copy()
     query.pop("page", None), query.pop("partial", None)
     context = {"page": page, "query": query.urlencode(), "queue": queue.size(rows), **_numbers(request, rows)}
     if request.GET.get("partial"):
         return render(request, "rescue/_list.html", context)
-    context.update(menus=_filter_menus(request), q=request.GET.get("q", ""), desk=request.GET.get("desk"), nobody_came=request.GET.get("nobody_came"))
+    context.update(menus=_filter_menus(request), q=request.GET.get("q", ""), desk=request.GET.get("desk"), risk=request.GET.get("risk"), nobody_came=request.GET.get("nobody_came"))
     return render(request, "rescue/list.html", context)
 
 
@@ -84,7 +89,7 @@ def conversation_list(request):
 def conversation_detail(request, conversation_id):
     c = get_object_or_404(Conversation.objects.select_related("shipment", "assigned_to"), pk=conversation_id)
     context = {
-        "c": c, "s": c.shipment, "thread": c.messages.all(), "events": c.shipment.events.all(),
+        "c": c, "s": c.shipment, "risk": risk.explain(c.shipment_id), "thread": c.messages.all(), "events": c.shipment.events.all(),
         "writes": c.shipment.writebacks.all(), "mine": c.assigned_to_id == request.user.id,
         "days": schedule.open_days(), "slots": schedule.SLOTS,
         "others": c.shipment.conversations.exclude(pk=c.pk),
@@ -166,6 +171,9 @@ def metrics_page(request):
     if request.GET.get("reason"):
         shipments = shipments.filter(reason_code=request.GET["reason"])
     numbers = _numbers(request, rows)
+    tracked = shipments.filter(pk__in=metrics.shipments_of(numbers["source"]).values("pk"))
+    if any(request.GET.get(name) for name in ("status", "outcome", "language")):  # these describe a chat
+        tracked = tracked.filter(pk__in=rows.values("shipment_id"))
     one_source = rows.filter(source=numbers["source"])
     every_source = request.GET.copy()
     every_source.pop("source", None)
@@ -174,7 +182,7 @@ def metrics_page(request):
         if menu["name"] == "source":  # never a mix, so there is no "All" here
             menu.update(value=numbers["source"], required=True)
     return render(request, "rescue/metrics.html", {
-        **numbers, "on_time": metrics.reached_on_time(shipments), "by_source": metrics.breakdown(filtered(request, every_source), "source"), "menus": menus,
+        **numbers, "kpi": metrics.kpis(tracked, one_source, numbers["m"]), "at_risk": risk.most_at_risk(tracked), "on_time": metrics.reached_on_time(shipments), "by_source": metrics.breakdown(filtered(request, every_source), "source"), "menus": menus,
         "by_reason": metrics.breakdown(one_source, "shipment__reason_code"), "by_brand": metrics.breakdown(one_source, "shipment__brand"),
     })
 

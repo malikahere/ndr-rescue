@@ -56,13 +56,17 @@ Set `OPS_PASSWORD` and `LEAD_PASSWORD` to change them.
 | M6 STOP, masking, no promises | Done | [signals.py](rescue/agent/signals.py), [masking.py](rescue/agent/masking.py) |
 | G1 Eval harness and cost per rescue | Done | [run_eval.py](rescue/management/commands/run_eval.py) |
 | G2 Tone, actions and languages per brand | Done | Console → Brands |
+| Extra: headline figures and estimated savings | Done | Console → Metrics. [metrics.py](rescue/services/metrics.py). Saved = recovered shipments × ₹150 to ₹200 (`RTO_COST_INR`) |
+| Extra: risk score per shipment, with reasons | Done | [risk.py](rescue/services/risk.py). Rules, not a trained model |
 | Bonus: Hindi and Tamil script, pincode check during the chat | Done | |
-| Bonus: voice call | Done (in browser) | Does not dial a real phone. Tamil speech needs a Tamil voice on the computer: Edge has one, Chrome may not |
+| Bonus: voice call | Done (in browser) | Two-way: speak English, Hindi or Hinglish, switch at any time, interrupt the agent. [voice.py](rescue/services/voice.py), [vad.js](rescue/static/rescue/vad.js). Does not dial a real phone. Tamil speech needs a Tamil voice on the computer: Edge has one, Chrome may not |
 | Extra: LLM labels messages the rules cannot read | Done | [llm.py](rescue/agent/llm.py). Live with a free Groq model |
 
 **Known limits**
 
 - *Rescued* means a new delivery is booked and has not failed again, because the sandbox never reports "delivered".
+- *Successful re-attempts* are bookings whose day has passed without a new failure, for the same reason.
+- The risk points are our judgement. They need checking against real deliveries in a pilot.
 - WhatsApp is a web chat that looks like it. No real numbers are messaged.
 - A message with both STOP and a delivery request is treated as STOP.
 - Unusual phrasing leads to a clarifying question. After three rounds without progress, a person takes over.
@@ -83,6 +87,8 @@ python manage.py run_worker          # terminal 2: polling, first messages, remi
 ```
 
 No LLM key is needed. To switch on the fallback, set `GROQ_API_KEY` (free plan) or `ANTHROPIC_API_KEY` in `.env` or the host's settings, restart, and run `python manage.py check_llm`. The live site uses the Groq key.
+
+The same Groq key gives voice calls Whisper, which detects the language itself. The free plan allows about 20 spoken turns a minute; beyond that, or without a key, the browser's own speech recognition takes over and the two sides take turns. The recording is sent to Groq and not stored by us. Unlike text for the LLM, sound cannot be masked first. `VOICE_STT=0` switches it off.
 
 <details>
 <summary><b>Deploy on Render + Neon, both free</b></summary>
@@ -113,7 +119,8 @@ curl -X POST $SITE/api/eval/conversations/$ID/messages -H 'Content-Type: applica
 ## Checks
 
 ```bash
-python manage.py test tests                                          # 131 tests, SQLite or Postgres
+python manage.py test tests                                          # 162 tests, SQLite or Postgres
+node --test tests/vad.test.mjs                                    # turn-taking on voice calls
 python manage.py run_eval eval/data/sample_conversations.jsonl       # the 300 sample customers
 python manage.py run_eval "eval/data/holdout_*.jsonl" --failures     # prints wrong transcripts
 python scripts/smoke_live.py https://ndr-rescue-gw6l.onrender.com  # 10 chats through the hooks, checked in the real TMS

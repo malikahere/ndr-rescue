@@ -7,6 +7,7 @@
   <label>AWB or name<br><input name="q" value="{{ q }}" size="14"></label>
   <label class="check"><input type="checkbox" name="desk" value="1" {% if desk %}checked{% endif %}> Needs a person</label>
   <label class="check"><input type="checkbox" name="nobody_came" value="1" {% if nobody_came %}checked{% endif %}> Says nobody came</label>
+  <label class="check"><input type="checkbox" name="risk" value="1" {% if risk %}checked{% endif %}> High risk</label>
   {% endif %}
   <button class="plain">Apply</button> <a href="?" class="small" style="padding-bottom:9px">Clear</a>
 </form>

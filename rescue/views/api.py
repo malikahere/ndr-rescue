@@ -2,10 +2,12 @@
 import json
 import os
 import logging
+from datetime import timedelta
 from functools import wraps
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.db import DatabaseError
 from django.http import Http404, JsonResponse
 from django.utils.crypto import constant_time_compare
 from django.views.decorators.csrf import csrf_exempt
@@ -125,11 +127,25 @@ def ping(request):
 
 @require_GET
 def health(request):
+    """200 with "problems" when something needs a look, 503 when we cannot work at all."""
+    try:
+        return JsonResponse(_health())
+    except DatabaseError:
+        log.exception("health check: the database does not answer")
+        return JsonResponse({"ok": False, "problems": ["the database does not answer"]}, status=503)
+
+
+def _health():
     lease = Lease.objects.filter(name="worker").first()
-    last_llm = LlmCall.objects.order_by("-id").first()
-    return JsonResponse({
-        "version": os.environ.get("RENDER_GIT_COMMIT", "local")[:7], "ok": True,
-        "worker_alive": bool(lease and lease.until and lease.until > clock.now()),
+    last_llm = LlmCall.objects.exclude(model__startswith="whisper").order_by("-id").first()
+    worker_alive = bool(lease and lease.until and lease.until > clock.now())
+    stuck = WriteBack.objects.filter(status=WriteBack.PENDING, created_at__lt=clock.now() - timedelta(hours=1)).count()
+    problems = [] if worker_alive else ["the background worker is not running"]
+    if stuck:
+        problems.append(f"{stuck} TMS updates have waited more than an hour")
+    return {
+        "version": os.environ.get("RENDER_GIT_COMMIT", "local")[:7], "ok": True, "problems": problems,
+        "worker_alive": worker_alive,
         "shipments": Shipment.objects.count(),
         "writes_pending": WriteBack.objects.filter(status=WriteBack.PENDING).count(),
         "eval_hooks": settings.EVAL_HOOKS_ENABLED,
@@ -137,4 +153,4 @@ def health(request):
             "enabled": llm.available(), "model": llm.model() if llm.available() else None,
             "last_error": last_llm.error if last_llm else "",
         },
-    })
+    }

@@ -12,6 +12,7 @@ urlpatterns = [
     path("chat/<uuid:conversation_id>/messages/", chat.chat_messages, name="chat-messages"),
     path("chat/<uuid:conversation_id>/skip-time/", chat.demo_skip_time, name="demo-skip-time"),
     path("call/<uuid:conversation_id>/", chat.call, name="call"),
+    path("call/<uuid:conversation_id>/turn/", chat.call_turn, name="call-turn"),
     path("login/", auth.LoginView.as_view(template_name="rescue/login.html"), name="login"),
     path("logout/", auth.LogoutView.as_view(), name="logout"),
     path("console/", console.conversation_list, name="console"),

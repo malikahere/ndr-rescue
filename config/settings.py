@@ -122,6 +122,8 @@ SITE_URL = env("SITE_URL") or (f"https://{RENDER_HOST}" if RENDER_HOST else "") 
 # --- LLM fallback ---
 GROQ_API_KEY = env("GROQ_API_KEY")  # free plan; used first when both keys are set
 GROQ_MODEL = env("GROQ_MODEL", "openai/gpt-oss-120b")
+VOICE_STT = env_bool("VOICE_STT", "1")  # voice calls: Whisper on Groq turns speech into text; needs GROQ_API_KEY
+GROQ_STT_MODELS = env("GROQ_STT_MODELS", "whisper-large-v3,whisper-large-v3-turbo").split(",")
 ANTHROPIC_API_KEY = env("ANTHROPIC_API_KEY")
 LLM_MODEL = env("LLM_MODEL", "claude-opus-5-6")
 # USD per million tokens (input, output). Unknown models are costed at the Opus rate.
@@ -147,6 +149,7 @@ SEED_DEMO_CONVERSATIONS = 120
 # --- Cost model ---
 WHATSAPP_INR_PER_MESSAGE = float(env("WHATSAPP_INR_PER_MESSAGE", "0.145"))
 USD_INR = float(env("USD_INR", "90"))
+RTO_COST_INR = tuple(int(n) for n in env("RTO_COST_INR", "150-200").split("-"))  # what one return costs the brand, from the brief
 
 LOGGING = {
     "version": 1,

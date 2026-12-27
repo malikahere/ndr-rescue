@@ -17,6 +17,10 @@
         <dt>Address</dt><dd>{{ s.address.line1 }}{% if s.address.landmark %}, near {{ s.address.landmark }}{% endif %}, {{ s.address.city }} {{ s.address.pincode }}</dd>
       </dl>
     </div>
+    <div class="card"><h2>Risk of failing again</h2>
+      {% if risk.risk_level %}<p><span class="chip risk-{{ risk.risk_level }}">{{ risk.risk }} of 100, {{ risk.risk_level }}</span></p>
+      <ul class="small">{% for reason, points in risk.risk_reasons %}<li>{{ reason }} <span class="muted">({% if points > 0 %}+{% endif %}{{ points }})</span></li>{% endfor %}</ul>
+      {% else %}<p class="muted">This parcel is going back, so there is nothing left to save.</p>{% endif %}</div>
     <div class="card"><h2>Timeline</h2>
       <ul class="timeline">
         <li><b>Delivery failed</b> <span class="muted small">{{ s.attempted_at|date:"j M, H:i" }}</span><div class="small">{{ s.reason_label }}</div></li>

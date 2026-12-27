@@ -6,9 +6,9 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.timezone import localtime
 from django.views.decorators.http import require_GET, require_POST
 
-from ..agent.speech import VOICE, voice_for
+from ..agent.speech import PHRASES, VOICE, voice_for
 from ..models import LANGUAGES, REASONS, Conversation
-from ..services import ingest, lease, orchestrator, worker
+from ..services import ingest, lease, orchestrator, voice, worker
 from ..tms import TmsClient, TmsError, TmsUnavailable
 
 
@@ -43,7 +43,41 @@ def chat(request, conversation_id):
 def call(request, conversation_id):
     """Bonus: a voice call in the browser. Speech runs on the device; the brain is the same agent."""
     conversation = get_object_or_404(Conversation.objects.select_related("shipment"), pk=conversation_id)
-    return render(request, "rescue/call.html", {"c": conversation, "s": conversation.shipment, "voice": VOICE[conversation.language]})
+    return render(request, "rescue/call.html", {
+        "c": conversation, "s": conversation.shipment, "voice": VOICE[conversation.language],
+        "phrases": PHRASES, "stt": voice.available(),
+    })
+
+
+@require_POST
+def call_turn(request, conversation_id):
+    """One spoken turn: audio in, the agent's answer out, in a single round trip to keep the pause short."""
+    conversation = get_object_or_404(Conversation.objects.select_related("shipment"), pk=conversation_id)
+    audio = request.FILES.get("audio")
+    if not audio or audio.size > voice.MAX_BYTES:
+        return JsonResponse({"error": "audio"}, status=400)
+    try:
+        text = voice.transcribe(audio.read(), audio.size / 32000, conversation)  # 16 kHz, 16 bit, mono
+    except voice.Unavailable:
+        return JsonResponse({"error": "speech"}, status=503)
+    ours = conversation.messages.exclude(author="customer").last()
+    over_us = request.POST.get("over") == "1"  # they spoke while we did
+    unheard = request.POST.get("unheard") == "1"  # and before our question was out
+    dropped = ""
+    if not text:
+        dropped = "noise"
+    elif over_us and ours and voice.is_echo(text, ours.speech or ours.text):
+        dropped = "echo"
+    elif unheard and (voice.is_listening_noise(text) or orchestrator.would_confirm(conversation, text)):
+        dropped = "go on"
+    if dropped:
+        return JsonResponse({"dropped": dropped})
+    try:
+        orchestrator.receive(conversation.pk, text, by_voice=True)
+    except lease.Busy:
+        return JsonResponse({"error": "busy"}, status=409)
+    conversation.refresh_from_db()
+    return JsonResponse({"heard": text, **_news(conversation, request)})
 
 
 def chat_messages(request, conversation_id):
@@ -57,9 +91,14 @@ def chat_messages(request, conversation_id):
             except lease.Busy:
                 return JsonResponse({"error": "busy"}, status=409)
         conversation.refresh_from_db()
+    return JsonResponse(_news(conversation, request))
+
+
+def _news(conversation, request):
+    """Everything the chat and the call show after message ?after=<id>."""
     after = request.GET.get("after", "0")
     rows = conversation.messages.filter(pk__gt=int(after) if after.isdigit() else 0)
-    return JsonResponse({
+    return {
         "messages": [
             {
                 "id": m.pk, "author": m.author, "text": m.text, "time": f"{localtime(m.created_at):%H:%M}",
@@ -71,7 +110,7 @@ def chat_messages(request, conversation_id):
         "status": conversation.get_status_display(),
         "options": orchestrator.day_options(conversation),
         "panel": panel(conversation) if conversation.source == "demo" else None,
-    })
+    }
 
 
 def panel(conversation):

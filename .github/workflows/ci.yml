@@ -23,4 +23,6 @@ jobs:
       - run: python manage.py makemigrations --check --dry-run
       - run: python manage.py test tests
       - if: matrix.database == 'sqlite'
+        run: node --test tests/vad.test.mjs
+      - if: matrix.database == 'sqlite'
         run: python manage.py run_eval eval/data/sample_conversations.jsonl
