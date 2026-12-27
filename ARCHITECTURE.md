@@ -104,7 +104,7 @@ Known gap: addresses and chat text are not encrypted in the database. For produc
 
 | Choice | Why | What it costs |
 |---|---|---|
-| Rules first, LLM optional | Same input, same result. Free, fast, testable, and nothing leaves our server | Every new phrasing is work: 88% right on unseen conversations. The rest mostly end in a question or with a person |
+| Rules first, LLM optional | Same input, same result. Free, fast and testable. Only the few messages the rules cannot read leave our server, masked | Every new phrasing is work: 88% right on unseen conversations. The rest mostly end in a question or with a person |
 | Templates write every reply | Cannot promise a refund or invent a slot | Less natural than generated text |
 | Ask for a yes every time | A wrong booking costs a courier trip | One more message for the customer |
 | Polling, with the webhook as a hint | Karan said the webhook drops events | Up to 2 minutes of delay while busy, 10 when idle |
