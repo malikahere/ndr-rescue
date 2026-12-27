@@ -9,7 +9,7 @@
   <div class="tile main"><span class="muted small">Rescued</span><b>{{ m.rescued_pct }}%</b><span class="small">{{ m.rescued }} of {{ m.contacted }} shipments</span></div>
   <div class="tile"><span class="muted small">Contacted</span><b>{{ m.contacted }}</b><span class="small muted">{{ m.replied_pct }}% replied</span></div>
   <div class="tile"><span class="muted small">Resolved</span><b>{{ m.resolved }}</b><span class="small muted">{{ m.resolved_pct }}%, {{ m.returned }} returns</span></div>
-  <div class="tile"><span class="muted small">Median time to resolve</span><b>{% if m.median_minutes is None %}–{% elif m.median_minutes < 1 %}under 1 min{% else %}{{ m.median_minutes }} min{% endif %}</b><span class="small muted">target 120 min</span></div>
+  <div class="tile"><span class="muted small">Median time to resolve</span><b>{% if m.median_minutes is None %}–{% elif m.median_minutes < 1 %}under 1 min{% else %}{{ m.median_minutes }} min{% endif %}</b><span class="small muted">{% if m.median_minutes is None %}shown after {{ m.median_needs }} resolved chats, {{ m.resolved }} so far{% else %}from {{ m.resolved }} chats, target 120 min{% endif %}</span></div>
   <div class="tile"><span class="muted small">Contacted within 30 min</span><b>{% if on_time.pct is None %}–{% else %}{{ on_time.pct }}%{% endif %}</b><span class="small muted">{{ on_time.count }} failures since go-live</span></div>
   <div class="tile"><span class="muted small">Cost per rescue</span><b>{% if m.cost_per_rescue is None %}–{% else %}₹{{ m.cost_per_rescue }}{% endif %}</b><span class="small muted">messages + LLM, limit ₹10</span></div>
 </div>

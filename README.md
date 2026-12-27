@@ -56,7 +56,7 @@ After STOP, `messages` is an empty list. The hooks ignore brand settings, becaus
 ## Checks
 
 ```bash
-python manage.py test tests                                          # 129 tests, SQLite or Postgres
+python manage.py test tests                                          # 130 tests, SQLite or Postgres
 python manage.py run_eval eval/data/sample_conversations.jsonl       # the 300 sample customers
 python manage.py run_eval "eval/data/holdout_*.jsonl" --failures     # prints wrong transcripts
 python scripts/smoke_live.py https://ndr-rescue-gw6l.onrender.com  # 10 chats through the hooks, checked in the real TMS

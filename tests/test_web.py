@@ -217,6 +217,14 @@ class MetricsTests(RescueTestCase):
         second.messages.create(author="agent", text="Hello again")
         self.assertEqual((self.numbers()["contacted"], self.numbers()["rescued"]), (1, 0))
 
+    def test_median_time_is_hidden_below_five_resolved_chats(self):
+        for i in range(5):
+            self.assertIsNone(self.numbers()["median_minutes"])
+            self.talk("tomorrow evening", "yes", awb=f"DLVMED{i}", phone=f"900000001{i}")
+        m = self.numbers()
+        self.assertEqual(m["resolved"], 5)
+        self.assertIsNotNone(m["median_minutes"])
+
     def test_the_30_minutes_run_in_contact_hours(self):
         Tenant.objects.update(created_at=MONDAY - timedelta(days=2))
         night, morning = MONDAY - timedelta(hours=11), MONDAY - timedelta(hours=1)  # 11 pm and 9 am; now it is 10

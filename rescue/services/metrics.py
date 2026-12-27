@@ -22,6 +22,7 @@ SAVED = ["reattempt", "address", "prepaid"]
 RESCUED = Q(outcome__in=SAVED, resolved_at__isnull=False, failed_again=False)
 HALF_WAY = Q(outcome__in=["address", "prepaid"], resolved_at__isnull=True)
 ON_TIME = timedelta(minutes=30)
+MEDIAN_NEEDS = 5  # resolved chats; with fewer, the median is only one or two customers' own waiting time
 
 
 def latest_contacted(conversations):
@@ -62,7 +63,8 @@ def summary(conversations):
         "rescued_pct": _pct(n["rescued"], n["contacted"]),
         "resolved_pct": _pct(n["resolved"], n["contacted"]),
         "replied_pct": _pct(n["replied"], n["contacted"]),
-        "median_minutes": round(median(minutes), 1) if minutes else None,
+        "median_minutes": round(median(minutes), 1) if len(minutes) >= MEDIAN_NEEDS else None,
+        "median_needs": MEDIAN_NEEDS,
         "cost": cost,
         "cost_per_rescue": round(cost["total"] / n["rescued"], 2) if n["rescued"] else None,
         **writes.aggregate(
